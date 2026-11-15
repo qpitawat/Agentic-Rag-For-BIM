@@ -1,0 +1,12 @@
+model.get: models/gemini-2.5-flash | version: 001 | display: Gemini 2.5 Flash
+response.model_version: gemini-2.5-flash
+google-genai 1.75.0
+langchain-google-genai 4.2.2
+langchain-neo4j 0.9.0
+langchain-community 0.4.1
+neo4j 6.2.0
+faiss-cpu 1.13.2
+pandas 2.3.3
+numpy 2.4.6
+neo4j: [{'name': 'Neo4j Kernel', 'versions': ['2026.07.0'], 'edition': 'enterprise'}, {'name': 'Cypher', 'versions': ['5', '25'], 'edition': ''}]
+python 3.12.7 (tags/v3.12.7:0b05ead, Oct  1 2024, 03:06:41) [MSC v.1941 64 bit (AMD64)]

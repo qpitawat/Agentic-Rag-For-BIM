@@ -1,0 +1,20 @@
+--extra-index-url https://download.pytorch.org/whl/cu128
+torch
+torchvision
+torchaudio
+langchain-core
+langchain-community
+langchain-google-genai
+langchain-neo4j
+langchain-huggingface
+langgraph
+faiss-cpu
+sentence-transformers
+neo4j
+ifcopenshell
+pandas
+openpyxl
+pydantic
+python-dotenv
+mlflow
+tenacity

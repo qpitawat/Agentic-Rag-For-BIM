@@ -1,0 +1,8 @@
+# ผลการทดลองเก็บไว้ในเครื่องเท่านั้น ไม่ขึ้น GitHub (เจ้าของงานสั่ง 15 พ.ย. 2026)
+raw/
+logs/
+tables/
+prompts/
+context/*.xlsx
+results.md
+*.log
