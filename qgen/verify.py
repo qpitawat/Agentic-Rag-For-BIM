@@ -10,6 +10,8 @@
 4) รูปแบบ: item ไม่ว่าง, ไม่เกิน 5 item, id ไม่ซ้ำ, คำถามอ้างถึงอุปกรณ์ที่ถาม
 5) คู่คำถาม (ชุดที่มี pair_of): template/อาคาร/ประเภทเดียวกัน, ชี้กันไปมา, ข้อตอบได้ต้องตอบได้ทุก item,
    ข้อปฏิเสธต้องปฏิเสธทุก item, ถ้อยคำใกล้กัน, no_answer_source ตรงกับเหตุผล (พิสูจน์ข้อ 1–2 ใช้ร่วมกับข้ออื่น)
+6) คู่แบบผสม (ชุดที่มี mixed_role จาก --mixed-pairs): ชี้กันไปมา, clean ตอบได้ทุก item, attached = ข้อความ clean + " Also, ...",
+   item เดิมเหมือนกันทุกตัว + item ไม่มีคำตอบ 1 item, ค่าที่สุ่มเหมือนกัน
 
 ผล: verify_report.xlsx (Checks / Issues / Review sample) + verify_report.json ในโฟลเดอร์เดียวกับ questions.json
 """
@@ -333,6 +335,50 @@ def check_pairs(qs, issue, checks):
             issue(q, "pair_wording", f"ถ้อยคำต่างจาก {other_id} มากเกินไป (ratio {ratio:.2f})")
 
 
+MIXED_REASONS = {"attribute_not_in_data", "floor_attribute_not_in_data"}
+
+
+def check_mixed_pairs(qs, issue, checks):
+    """คู่แบบผสม (--mixed-pairs): ข้อตอบได้ข้อเดียวกันแบบไม่มี (clean) / มีประโยคแนบ (attached) — ไม่สนใจชุดที่ไม่มี mixed_role"""
+    by_id = {q["query_id"]: q for q in qs}
+    strip = lambda p: {k: v for k, v in p.items() if k != "attached"}  # noqa: E731
+    core = lambda it: (it["kind"], it["aspect"], str(it.get("value", "")), it.get("reason"))  # noqa: E731
+    for q in qs:
+        role = q.get("mixed_role")
+        if not role:
+            continue
+        checks["mixed_pairs_checked"] += 1
+        o = by_id.get(q.get("mixed_pair_of"))
+        if o is None:
+            issue(q, "mixed_link", f"mixed_pair_of ชี้ไป {q.get('mixed_pair_of')} ซึ่งไม่มีในชุด")
+            continue
+        if o.get("mixed_pair_of") != q["query_id"] or {role, o.get("mixed_role")} != {"clean", "attached"}:
+            issue(q, "mixed_link", f"คู่กับ {o['query_id']} ไม่ชี้กลับ หรือ role ไม่ใช่ clean + attached")
+            continue
+        if q["must_reject"]:
+            issue(q, "mixed_kind", "ข้อในคู่แบบผสมต้องไม่ใช่ข้อปฏิเสธทั้งข้อ")
+        if role != "attached":
+            if q["params"].get("attached") or any(i["kind"] == "unanswerable" for i in q["items"]):
+                issue(q, "mixed_kind", "ข้อ clean ต้องตอบได้ทุก item และไม่มีประโยคแนบ")
+            continue
+        c = o
+        if (q["provenance"]["template"] != c["provenance"]["template"] or q["workspace_ids"] != c["workspace_ids"]
+                or q["type"] != c["type"] or q.get("mixed_rank") != c.get("mixed_rank")):
+            issue(q, "mixed_cell", f"template/อาคาร/ประเภท/ลำดับไม่ตรงกับ {c['query_id']}")
+        if strip(q["params"]) != strip(c["params"]):
+            issue(q, "mixed_params", f"ค่าที่สุ่มต่างจาก {c['query_id']} (ต้องเป็นข้อเดียวกัน)")
+        if not q["question"].startswith(c["question"] + " Also, "):
+            issue(q, "mixed_wording", f"ข้อความต้องเป็นข้อความของ {c['query_id']} ทุกตัวอักษร + ' Also, ...'")
+        n = len(c["items"])
+        if [core(i) for i in q["items"][:n]] != [core(i) for i in c["items"]]:
+            issue(q, "mixed_items", f"item เดิมต้องเหมือน {c['query_id']} ทุกตัว (เฉลยเดียวกัน)")
+        extra = q["items"][n:]
+        if len(extra) != 1 or extra[0]["kind"] != "unanswerable" or extra[0].get("reason") not in MIXED_REASONS:
+            issue(q, "mixed_items", f"ต้องแนบ item ไม่มีคำตอบ 1 item เหตุผลใน {sorted(MIXED_REASONS)} (ได้ {len(extra)} item)")
+        if len(q["params"].get("attached") or []) != 1:
+            issue(q, "mixed_items", "params.attached ต้องมี 1 ค่า")
+
+
 # ไม่ใช่ความผิดแน่นอน — ให้คนดู (เช่น คำถามคนละชั้นที่บังเอิญได้คำตอบเหมือนกัน)
 REVIEW_ONLY = {"near_duplicate"}
 
@@ -394,6 +440,7 @@ def main():
                     issue(q, "unanswerable_proof", f"{it['id']} ({it['reason']}): {ev}")
 
     check_pairs(qs, issue, checks)
+    check_mixed_pairs(qs, issue, checks)
 
     # ซ้ำ
     norm = lambda t: re.sub(r"[^a-z0-9]+", " ", t.lower()).strip()  # noqa: E731
@@ -401,9 +448,13 @@ def main():
     for q in qs:
         if by_text[norm(q["question"])] > 1:
             issue(q, "duplicate", "ข้อความคำถามซ้ำ")
+    # ข้อ attached ของคู่แบบผสมมีค่าที่สุ่มเหมือนข้อ clean โดยตั้งใจ (check_mixed_pairs ตรวจแล้ว) จึงไม่นับในการตรวจซ้ำนี้
     keys = Counter((q["provenance"]["template"], tuple(q["workspace_ids"]),
-                    json.dumps({k: (sorted(v) if k in ("floors", "attrs", "buildings", "ids") else v) for k, v in q["params"].items() if k != "attached"}, sort_keys=True, ensure_ascii=False)) for q in qs)
+                    json.dumps({k: (sorted(v) if k in ("floors", "attrs", "buildings", "ids") else v) for k, v in q["params"].items() if k != "attached"}, sort_keys=True, ensure_ascii=False))
+                   for q in qs if q.get("mixed_role") != "attached")
     for q in qs:
+        if q.get("mixed_role") == "attached":
+            continue
         k = (q["provenance"]["template"], tuple(q["workspace_ids"]),
              json.dumps({k: (sorted(v) if k in ("floors", "attrs", "buildings", "ids") else v) for k, v in q["params"].items() if k != "attached"}, sort_keys=True, ensure_ascii=False))
         if keys[k] > 1:
@@ -429,6 +480,7 @@ def main():
         "items": dict(Counter(i["kind"] for i in items)),
         "fully_unanswerable_questions": sum(q["must_reject"] for q in qs),
         "pairs": sum(bool(q.get("pair_of")) for q in qs) // 2,
+        **({"mixed_pairs": sum(q.get("mixed_role") == "clean" for q in qs)} if any(q.get("mixed_role") for q in qs) else {}),
     }
     out = path.parent
     (out / "verify_report.json").write_text(json.dumps({"summary": summary, "issues": issues}, ensure_ascii=False, indent=2), encoding="utf-8")

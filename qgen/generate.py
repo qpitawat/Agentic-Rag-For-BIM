@@ -12,6 +12,7 @@
 ถ้าไม่ระบุสองตัวนี้จะใช้วิธีแบ่งแบบเดิม เพื่อให้ชุดเก่าสร้างซ้ำได้เหมือนเดิมทุก byte
 กันคำถามซ้ำตั้งแต่ตอนสร้าง (template + ค่าที่สุ่ม และข้อความคำถาม) · เฉลยคำนวณจาก Excel ต้นทาง
 ตรวจผลด้วย python -m qgen.verify <out>/questions.json
+--mixed-pairs N: คู่ไม่มี/มีประโยคแนบจากข้อเดียวกัน (โหมดแยก ดู qgen/mixed_pairs.py) ไม่ระบุ = ไม่เปลี่ยนพฤติกรรมเดิม
 """
 
 import argparse
@@ -147,7 +148,14 @@ def main():
                          "ดู qgen/sweep_pool.py · ใช้กับ --sweep-shares, --sweep-size")
     ap.add_argument("--sweep-shares", default=None, help="สัดส่วนข้อปฏิเสธของชุดย่อย (ค่าเริ่มต้น 0.10,0.25,0.50,0.75)")
     ap.add_argument("--sweep-size", type=int, default=20, help="จำนวนข้อต่อประเภทของชุดย่อย (ค่าเริ่มต้น 20)")
+    ap.add_argument("--mixed-pairs", type=int, default=None,
+                    help="คู่แบบผสม (อาคารเดียว): N คู่ต่อประเภท แต่ละคู่คือข้อตอบได้ข้อเดียวกันแบบไม่มี/มีประโยคแนบ item ไม่มีคำตอบ 1 item "
+                         "ดู qgen/mixed_pairs.py")
+    ap.add_argument("--mixed-smoke", type=int, default=1, help="ชุด <out>_smoke = คู่ลำดับ 1..k ต่อประเภท (ค่าเริ่มต้น 1)")
     args = ap.parse_args()
+    if args.mixed_pairs:  # โหมดแยก ไม่ผ่านเส้นทางเดิม
+        from .mixed_pairs import run as mixed_run
+        return mixed_run(args, (canon_params, norm_text, sha, cell_table, question_counts, no_answer_breakdown, ANSWER_LIMITED))
     if args.sweep_pool:  # โหมดแยก ไม่ผ่านเส้นทางเดิม ชุดเก่าจึงสร้างซ้ำได้เหมือนเดิม
         from .sweep_pool import run as sweep_run
         return sweep_run(args, (canon_params, norm_text, sha, cell_table, question_counts, no_answer_breakdown, ANSWER_LIMITED))

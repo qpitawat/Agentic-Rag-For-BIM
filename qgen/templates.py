@@ -661,16 +661,17 @@ TEMPLATES = {
 }
 
 
-def attach_missing_attr(rng, qq):
+def attach_missing_attr(rng, qq, k_max=2):
     """แทรก item ที่ต้องปฏิเสธ (attribute ที่ไม่มีในข้อมูล) ลงในคำถามที่มีอุปกรณ์หลัก
-    — แนบได้ 1 ประโยคต่อคำถาม ถามได้ 1–2 attribute ในประโยคเดียว"""
+    — แนบได้ 1 ประโยคต่อคำถาม ถามได้ 1–2 attribute ในประโยคเดียว
+    k_max=1 บังคับแนบ 1 attribute (โหมด --mixed-pairs) · ค่าเริ่มต้น 2 ให้ผลและการใช้ rng เหมือนเดิมทุกประการ"""
     used = {it["aspect"].split(" of ")[0] for it in qq["items"]}
     choices = [a for a in MISSING_ATTRS if a not in used]
     room = MAX_ITEMS - len(qq["items"])
     if (not qq.get("entity") or not choices or room < 1 or qq["params"].get("attached")
             or all(it["kind"] == "unanswerable" for it in qq["items"])):  # คำถามที่ต้องปฏิเสธทั้งข้ออยู่แล้ว ไม่ต่อท้ายเพิ่ม
         return 0
-    k = 2 if room >= 2 and len(choices) >= 2 and rng.random() < 0.6 else 1
+    k = 2 if k_max >= 2 and room >= 2 and len(choices) >= 2 and rng.random() < 0.6 else 1
     attrs = rng.sample(choices, k)
     e = qq["entity"]
     qq["question"] += (f" Also, what is the {attrs[0]} of {e}?" if k == 1
