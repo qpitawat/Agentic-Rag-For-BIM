@@ -505,6 +505,7 @@ def run_stability_check(cases: list, repeats: int, args) -> None:
 
 
 def main():
+    global WORKSPACE_ID, VECTOR_PATH  # --workspace-id / --vector-path override these; defaults unchanged
     parser = argparse.ArgumentParser()
     parser.add_argument("--runs", type=int, default=3, help="Repeat each strategy N times; report mean +/- std (default: 3)")
     parser.add_argument("--n", type=int, default=None, help="Number of ground-truth questions to use (default: all 100)")
@@ -520,7 +521,10 @@ def main():
                          help="Repeats per question for --stability-check (default: 3)")
     parser.add_argument("--ground-truth", default=GROUND_TRUTH_FILE)
     parser.add_argument("--output", help="Path to save the .xlsx report (default: Results/router_eval_<timestamp>.xlsx)")
+    parser.add_argument("--workspace-id", default=WORKSPACE_ID, help=f"Neo4j workspace (default: {WORKSPACE_ID})")
+    parser.add_argument("--vector-path", default=VECTOR_PATH, help=f"FAISS store (default: {VECTOR_PATH})")
     args = parser.parse_args()
+    WORKSPACE_ID, VECTOR_PATH = args.workspace_id, args.vector_path
 
     cases = load_ground_truth(args.ground_truth, args.n)
     if not cases:
