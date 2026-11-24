@@ -24,6 +24,8 @@ import argparse
 import hashlib
 from concurrent.futures import ThreadPoolExecutor
 import json
+import re
+from collections import Counter
 import subprocess
 import time
 from datetime import datetime
@@ -248,14 +250,16 @@ def sha256(path) -> str:
 def manifest(args, questions_path: Path) -> dict:
     from qgen.common import BUILDINGS
     git = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True, cwd=SRC).stdout.strip()  # noqa: E731
+    import vector_campus
+    cm = vector_campus.load_manifest(campus.CAMPUS_VECTOR_PATH)
     data = {}
     for ws, b in BUILDINGS.items():
-        vp = campus.vector_path_of(ws)
-        stats = None
-        if vp:
-            stats = {"path": vp, "index_sha256": sha256(Path(vp) / "index.faiss"), "bytes": (Path(vp) / "index.faiss").stat().st_size}
-        data[ws] = {"name": b["name"], "excel_sha256": sha256(b["excel"]), "json_sha256": sha256(b["json"]), "vector_store": stats}
+        data[ws] = {"name": b["name"], "excel_sha256": sha256(b["excel"]), "json_sha256": sha256(b["json"]),
+                    "vector_store": cm["workspaces"].get(ws)}  # ช่วง id ใน store รวม + store ต้นทาง + sha ต้นทาง
     return {
+        "campus_vector_store": {"path": str(campus.CAMPUS_VECTOR_PATH), "index_sha256": cm.get("index_sha256"),
+                                "ntotal": cm.get("ntotal"), "created_at": cm.get("created_at")},
+        "search_workspaces": args.search_workspaces.split(",") if args.search_workspaces else "ตาม workspace_ids ของแต่ละข้อ",
         "created": datetime.now().isoformat(timespec="seconds"), "git_commit": git("rev-parse", "HEAD"),
         "git_uncommitted_files": git("status", "--short").splitlines(),
         "strategies": args.strategies.split(","), "questions": str(questions_path), "questions_sha256": sha256(questions_path),
@@ -277,9 +281,32 @@ def effective_top_k(strategy: str, route: dict | None, top_k: int | None) -> int
     return top_k if top_k is not None else _vector_mod.DEFAULT_TOP_K  # vector, route_* -> vector, fallback (vector รันก่อนเสมอ)
 
 
-def run_one(strategy: str, tc: dict, top_k: int | None = None) -> dict:
+_UNWIND_LITERAL = re.compile(r"UNWIND\s*\[([^\]]*)\]\s*AS\s+ws\b", re.I)
+_WS_LITERAL = re.compile(r"workspace_id\s*(?:=|IN)\s*\[?\s*'([^']+)'", re.I)
+
+
+def cypher_workspace_use(cypher: str) -> dict:
+    """Cypher ใช้ $workspace_ids หรือฝังรายชื่ออาคารเอง (ฝังเอง = ค้นแค่อาคารที่ฝังไว้ ไม่มีอะไรเตือน)"""
+    if not cypher:
+        return {"has_cypher": False, "uses_param": None, "literal_ws": []}
+    lit = sorted({w.strip().strip("'\"") for m in _UNWIND_LITERAL.findall(cypher) for w in m.split(",") if w.strip()}
+                 | set(_WS_LITERAL.findall(cypher)))
+    return {"has_cypher": True, "uses_param": "$workspace_ids" in cypher, "literal_ws": lit}
+
+
+def retrieval_stats(retrieved: list, target_ws: list, searched_ws: list) -> dict:
+    """chunk ที่ได้ต่ออาคาร + อาคารเป้าหมายที่ได้ 0 chunk (ถูกอาคารอื่นเบียดออกจาก top-k)"""
+    per = Counter(r.get("workspace") for r in retrieved or [])
+    return {"chunks_per_workspace": {w: per.get(w, 0) for w in searched_ws},
+            "target_chunks": sum(per.get(w, 0) for w in target_ws),
+            "target_ws_zero_chunks": [w for w in target_ws if w in searched_ws and per.get(w, 0) == 0] if retrieved else []}
+
+
+def run_one(strategy: str, tc: dict, top_k: int | None = None, search_ws: list | None = None) -> dict:
+    """search_ws = อาคารที่ส่งให้ agent ค้น (ไม่ระบุ = workspace_ids ของข้อ) · การให้คะแนนใช้เฉลยของข้อเหมือนเดิม"""
     query, items = tc["question"], tc["items"]
-    state = {"query": query, "workspace_ids": tc["workspace_ids"], "log": []}
+    searched = list(search_ws) if search_ws else list(tc["workspace_ids"])
+    state = {"query": query, "workspace_ids": searched, "log": []}
     if top_k is not None:  # ไม่ระบุ = ไม่ใส่ใน state = ค่าเริ่มต้นของแต่ละ agent (พฤติกรรมเดิม)
         state["top_k"] = top_k
     t0 = time.monotonic()
@@ -307,6 +334,9 @@ def run_one(strategy: str, tc: dict, top_k: int | None = None) -> dict:
         "route": result.get("route"), "vector_answer_before_escalation": result.get("vector_answer_before_escalation"),
         "cypher": result.get("cypher_query", ""), "graph_rows": result.get("graph_result", ""),
         "retrieved": result.get("retrieved", []), "vector_context": result.get("vector_result", ""),
+        "search_workspace_ids": searched, "domain": tc.get("domain"),
+        **retrieval_stats(result.get("retrieved", []), tc["workspace_ids"], searched),
+        "cypher_workspace_use": cypher_workspace_use(result.get("cypher_query", "")),
         "log": result.get("log", []), "usage": usage, "timing": timing, "latency_s": latency,
         "total_tokens": result.get("total_tokens", 0),
         "top_k_requested": top_k, "top_k_effective": effective_top_k(strategy, result.get("route"), top_k),
@@ -338,7 +368,13 @@ def to_row(t: dict, case: dict | None = None) -> dict:
         "FP (fabricated)": t["FP_fabricated"], "FP (wrong)": t["FP_wrong"], "FP (extra)": t["FP_extra"],
         "Extra Values": "; ".join(map(str, t["extra_values"])), "Grader Note": t["grader_note"],
         "Routed To": (t["route"] or {}).get("chosen", ""), "Escalated": (t["route"] or {}).get("escalated", ""),
-        "Retrieved Chunks": len(t["retrieved"]), "Cypher Query": t["cypher"], "Graph Result": str(t["graph_rows"])[:32000],
+        "Retrieved Chunks": len(t["retrieved"]), "Domain": t.get("domain", case.get("domain")),
+        "Search Workspaces": ",".join(t.get("search_workspace_ids") or t["workspace_ids"]),
+        "Chunks Per Workspace": json.dumps(t.get("chunks_per_workspace") or {}), "Target Chunks": t.get("target_chunks"),
+        "Target Zero Chunks": ",".join(t.get("target_ws_zero_chunks") or []),
+        "Cypher Uses $workspace_ids": (t.get("cypher_workspace_use") or {}).get("uses_param"),
+        "Cypher Literal Workspaces": ",".join((t.get("cypher_workspace_use") or {}).get("literal_ws") or []),
+        "Cypher Query": t["cypher"], "Graph Result": str(t["graph_rows"])[:32000],
         "Retrieval Latency (s)": round(timing.get("retrieval_s", 0.0), 3), "Graph Latency (s)": round(timing.get("graph_s", 0.0), 3),
         "Synthesis Latency (s)": round(timing.get("synthesis_s", 0.0), 3), "Total Latency (s)": round(t["latency_s"], 3),
         **compute_cost_fields(t["usage"]), "Total Tokens": t["total_tokens"],
@@ -352,6 +388,8 @@ def main():
     ap.add_argument("--strategies", default="vector,graph,hybrid,route_fallback,route_llm,route_keyword")
     ap.add_argument("--top-k", type=int, default=None,
                     help="k ของการค้น vector ทุกวิธีที่ใช้ vector (รวม routing) · ไม่ระบุ = ค่าเริ่มต้นเดิม (Vector 25, Hybrid 50)")
+    ap.add_argument("--search-workspaces", default=None,
+                    help="อาคารที่ส่งให้ agent ค้นทุกข้อ คั่นด้วย , (เช่น chamchuri_01,chamchuri_02) · ไม่ระบุ = workspace_ids ของแต่ละข้อ")
     ap.add_argument("--summarize-only", action="store_true", help="คำนวณ metric จาก trace เดิม ไม่รัน agent ไม่ใช้ API")
     ap.add_argument("--regrade", action="store_true", help="ให้คะแนนใหม่จาก trace เดิมด้วย grader ปัจจุบัน ไม่รัน agent ไม่แก้ trace.jsonl")
     args = ap.parse_args()
@@ -373,11 +411,15 @@ def main():
                 f.write(json.dumps(t, ensure_ascii=False, default=str) + "\n")
     if not args.summarize_only and not args.regrade:
         if any(s in NEEDS_VECTOR for s in strategies):
-            lacking = sorted({w for c in cases for w in c["workspace_ids"] if not campus.vector_path_of(w)})
+            need = set(args.search_workspaces.split(",")) if args.search_workspaces else {w for c in cases for w in c["workspace_ids"]}
+            lacking = sorted(w for w in need if not campus.has_vector(w))
             assert not lacking, f"ยังไม่มี vector store ของ {lacking}"
         (out / "manifest.json").write_text(json.dumps(manifest(args, qpath), ensure_ascii=False, indent=1), encoding="utf-8")
         old_k = {t.get("top_k_requested") for t in traces}
         assert not traces or old_k == {args.top_k}, f"trace เดิมใช้ --top-k {old_k} ไม่ตรงกับ {args.top_k} ให้ใช้ --name ใหม่"
+        sw = args.search_workspaces.split(",") if args.search_workspaces else None
+        old_sw = {tuple(t.get("search_workspace_ids") or t["workspace_ids"]) if sw else None for t in traces}
+        assert not traces or not sw or old_sw == {tuple(sw)}, f"trace เดิมค้นอาคาร {old_sw} ไม่ตรงกับ {sw} ให้ใช้ --name ใหม่"
         done = {(t["strategy"], t["query_id"]) for t in traces}
         with open(trace_path, "a", encoding="utf-8") as f:
             for s in strategies:
@@ -385,7 +427,7 @@ def main():
                     if (s, tc["query_id"]) in done:
                         continue
                     try:
-                        t = run_one(s, tc, args.top_k)
+                        t = run_one(s, tc, args.top_k, sw)
                     except RuntimeError as e:  # grader ล้ม: ไม่นับคะแนน ไม่ลงใน trace รอบหน้ารันข้อนี้ใหม่ แต่ต้องเห็นชัด
                         print(f"[{s}][{n}/{len(cases)}] {tc['query_id']} GRADER FAILED: {str(e)[:200]}", flush=True)
                         with open(out / "ungraded.jsonl", "a", encoding="utf-8", newline="") as bad:

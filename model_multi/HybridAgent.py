@@ -10,7 +10,6 @@ import threading
 import uuid
 from pathlib import Path
 
-from langchain_community.vectorstores import FAISS
 from langchain_google_genai import GoogleGenerativeAIEmbeddings, ChatGoogleGenerativeAI
 from langchain_neo4j import Neo4jGraph
 from dotenv import load_dotenv
@@ -23,7 +22,8 @@ _src_dir = str(Path(__file__).parent.parent)
 if _src_dir not in sys.path:
     sys.path.insert(0, _src_dir)
 
-from model_multi.campus import building_name, buildings_named_in, catalog_text, vector_path_of, workspace_ids_of  # noqa: E402
+import vector_campus  # noqa: E402
+from model_multi.campus import CAMPUS_VECTOR_PATH, building_name, buildings_named_in, catalog_text, has_vector, workspace_ids_of  # noqa: E402
 
 MODEL_NAME = "gemini-2.5-flash"
 EMBEDDING_MODEL_NAME = "models/gemini-embedding-2"
@@ -714,21 +714,22 @@ def _generate_cypher_cached(workspace_id: str, wstate: dict, dynamic_suffix: str
 
 
 # ---------------------------------------------------------------------------
-# Vector retrieval (own copy of VectorAgent's FAISS loader, with configurable k).
+# Vector retrieval: store รวม (own copy of VectorAgent's loader) — กรองอาคารใน FAISS ก่อนค้น ค้นครั้งเดียว k ตัว
 # ---------------------------------------------------------------------------
 
-_vectorstore_cache: dict = {}
-
-def _get_vectorstore(vector_path: str):
-    if vector_path not in _vectorstore_cache:
-        vdb = FAISS.load_local(vector_path, _embedding, allow_dangerous_deserialization=True)
-        _vectorstore_cache[vector_path] = vdb
-    return _vectorstore_cache[vector_path]
+_store = None
 
 
-def _get_retriever(vector_path: str, k: int = DEFAULT_TOP_K):
-    vdb = _get_vectorstore(vector_path)
-    return vdb.as_retriever(search_kwargs={"k": k})
+def _get_store():
+    global _store
+    if _store is None:
+        _store = vector_campus.CampusStore(CAMPUS_VECTOR_PATH)
+    return _store
+
+
+def _search(query: str, workspace_ids: list, k: int = DEFAULT_TOP_K) -> list:
+    """→ [(ws, Document)] เรียงจากใกล้สุด (ตึกเดียวเท่า retriever ของ store แยกเดิม — tests/test_vector_campus.py)"""
+    return [(ws, d) for ws, d, _ in _get_store().search(_embedding.embed_query(query), workspace_ids, k)]
 
 
 def _build_synthesis_prompt(graph_data: str, vector_data: str, query: str, campus_text: str) -> str:
@@ -826,19 +827,15 @@ def hybrid_agent_node(state: dict) -> dict:
     vector_data = ""
     vector_hint = ""
     retrieved = []
-    # k เท่าเดิมต่ออาคาร (recall ต่ออาคารเท่า agent อาคารเดียว) — ค้นเฉพาะอาคารที่คำถามระบุชื่อ ถ้าระบุ
-    missing = []
+    # ค้นเฉพาะอาคารที่คำถามระบุชื่อ ถ้าระบุ · ค้นครั้งเดียวใน store รวม k ตัวรวมทุกอาคารที่มีใน store
+    targets = buildings_named_in(query, workspace_ids)
+    missing = [ws for ws in targets if not has_vector(ws)]
+    found = [ws for ws in targets if ws not in missing]
     try:
-        for ws in buildings_named_in(query, workspace_ids):
-            vector_path = vector_path_of(ws)
-            if not vector_path:
-                missing.append(ws)
-                continue
-            docs = _get_retriever(vector_path, top_k).invoke(query)
-            retrieved += [{"workspace": ws, "rank": i + 1, **d.metadata} for i, d in enumerate(docs)]
-            text = "\n".join(f"- [Building: {building_name(ws)}] {d.page_content}" for d in docs)
-            vector_data = f"{vector_data}\n{text}" if vector_data else text
-            vector_hint += text[:VECTOR_HINT_CHAR_LIMIT] + "\n"
+        docs = _search(query, found, top_k) if found else []
+        retrieved = [{"workspace": ws, "rank": i + 1, **d.metadata} for i, (ws, d) in enumerate(docs)]
+        vector_data = "\n".join(f"- [Building: {building_name(ws)}] {d.page_content}" for ws, d in docs)
+        vector_hint = vector_data[:VECTOR_HINT_CHAR_LIMIT] + "\n" if vector_data else ""
         if vector_data:
             usage["embedding"]["prompt_tokens"] = _count_embedding_tokens(query)
     except Exception as e:

@@ -1,4 +1,4 @@
-"""VectorAgent ที่ค้นได้หลายอาคาร: ค้น vector store แยกต่ออาคาร ติดป้ายอาคารทุก chunk แล้วตอบครั้งเดียว
+"""VectorAgent ที่ค้นได้หลายอาคาร: ค้น vector store รวมครั้งเดียว (กรองอาคารใน FAISS ก่อนค้น) ติดป้ายอาคารทุก chunk แล้วตอบครั้งเดียว
 
 state: {"query", "workspace_ids": [...]} — ไม่ระบุ = ทุกอาคารใน campus.BUILDINGS · ส่งอาคารเดียวก็ได้
 """
@@ -7,7 +7,6 @@ import sys
 import os
 import time
 from pathlib import Path
-from langchain_community.vectorstores import FAISS
 from langchain_google_genai import GoogleGenerativeAIEmbeddings, ChatGoogleGenerativeAI
 from dotenv import load_dotenv
 from google import genai
@@ -19,7 +18,8 @@ _src_dir = str(Path(__file__).parent.parent)
 if _src_dir not in sys.path:
     sys.path.insert(0, _src_dir)
 
-from model_multi.campus import building_name, buildings_named_in, catalog_text, vector_path_of, workspace_ids_of  # noqa: E402
+import vector_campus  # noqa: E402
+from model_multi.campus import CAMPUS_VECTOR_PATH, building_name, buildings_named_in, catalog_text, has_vector, workspace_ids_of  # noqa: E402
 
 EMBEDDING_MODEL_NAME = "models/gemini-embedding-2"
 ANSWER_MODEL_NAME = "gemini-2.5-flash"
@@ -113,27 +113,23 @@ def _count_embedding_tokens(text: str) -> int:
         return 0
 
 
-_vectorstore_cache: dict = {}
+_store = None
 
-def _get_vectorstore(vector_path: str):
-    if vector_path not in _vectorstore_cache:
+
+def _get_store():
+    global _store
+    if _store is None:
         load_start = time.monotonic()
-        vdb = FAISS.load_local(
-            vector_path, _embedding, allow_dangerous_deserialization=True
-        )
-        load_sec = time.monotonic() - load_start
-        _vectorstore_cache[vector_path] = vdb
-        doc_count = vdb.index.ntotal if hasattr(vdb, "index") else "?"
-        print(f"FAISS loaded — path={vector_path} | docs={doc_count} | load_time={load_sec:.2f}s")
-    return _vectorstore_cache[vector_path]
+        _store = vector_campus.CampusStore(CAMPUS_VECTOR_PATH)
+        print(f"Campus FAISS loaded — path={CAMPUS_VECTOR_PATH} | docs={_store.index.ntotal} | "
+              f"buildings={sorted(_store.workspaces())} | load_time={time.monotonic() - load_start:.2f}s")
+    return _store
 
 
-def _get_retriever(vector_path: str, k: int = DEFAULT_TOP_K):
-    # k is NOT baked into the cached vectorstore — only the (expensive) FAISS load is
-    # cached; retriever construction itself is cheap, so it's rebuilt per call with
-    # whatever k was requested instead of freezing the first caller's k for everyone.
-    vdb = _get_vectorstore(vector_path)
-    return vdb.as_retriever(search_kwargs={"k": k})
+def _search(query: str, workspace_ids: list, k: int = DEFAULT_TOP_K) -> list:
+    """กรองใน FAISS ด้วย id ของอาคารที่เลือกก่อนค้น แล้วค้นครั้งเดียว k ตัว → [(ws, Document)]
+    (ตึกเดียวให้ผลเท่า retriever ของ store แยกเดิมทุกตำแหน่ง — tests/test_vector_campus.py)"""
+    return [(ws, d) for ws, d, _ in _get_store().search(_embedding.embed_query(query), workspace_ids, k)]
 
 
 def _build_answer_prompt(context_text: str, query: str, campus_text: str) -> str:
@@ -189,9 +185,9 @@ def vector_agent_node(state: dict) -> dict:
     timing = _empty_timing()
     start_total = time.monotonic()
 
-    # ค้นเฉพาะอาคารที่คำถามระบุชื่อ ถ้าระบุ · k เท่าเดิมต่ออาคาร (recall ต่ออาคารเท่า agent อาคารเดียว)
+    # ค้นเฉพาะอาคารที่คำถามระบุชื่อ ถ้าระบุ · ค้นครั้งเดียวใน store รวม k ตัวรวมทุกอาคารที่เลือก
     targets = buildings_named_in(query, workspace_ids)
-    missing = [ws for ws in targets if not vector_path_of(ws)]
+    missing = [ws for ws in targets if not has_vector(ws)]
     if missing:
         # ห้ามตอบจากบางอาคารแล้วเสมือนว่าครบ — คำตอบข้ามอาคารจะผิดโดยไม่มีใครรู้
         log.append(f"Vector Agent: no vector store for {missing}")
@@ -202,10 +198,10 @@ def vector_agent_node(state: dict) -> dict:
             "usage": usage, "timing": timing, "total_tokens": 0, "log": log,
         }
 
-    print(f"Vector Agent searching... query='{query}' | k={top_k} per building | buildings={targets}")
+    print(f"Vector Agent searching... query='{query}' | k={top_k} (one filtered search) | buildings={targets}")
     search_start = time.monotonic()
     try:
-        docs = [(ws, d) for ws in targets for d in _get_retriever(vector_path_of(ws), top_k).invoke(query)]
+        docs = _search(query, targets, top_k)
     except Exception as e:
         log.append(f"Vector Agent: search failed. Error: {e}")
         timing["total_s"] = time.monotonic() - start_total

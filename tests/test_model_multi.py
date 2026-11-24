@@ -40,12 +40,17 @@ class FakeGraph:
         return []
 
 
-class FakeRetriever:
-    def __init__(self, tag):
-        self.tag = tag
+def fake_doc(ws):
+    return SimpleNamespace(page_content=f"doc of {ws}", metadata={"global_id": f"gid-{ws}", "workspace_id": ws})
 
-    def invoke(self, q):
-        return [SimpleNamespace(page_content=f"doc of {self.tag}", metadata={"global_id": f"gid-{self.tag}"})]
+
+search_calls = []
+
+
+def fake_search(q, wss, k):
+    """แทน _search ของ store รวม: ค้นครั้งเดียว คืน 1 chunk ต่ออาคารที่เลือก"""
+    search_calls.append(list(wss))
+    return [(w, fake_doc(w)) for w in wss]
 
 
 fake_llm = SimpleNamespace(invoke=lambda p: SimpleNamespace(content="ANSWER", usage_metadata=None, prompt=p))
@@ -94,8 +99,8 @@ GraphAgent.graph_agent_node({"query": "Q3", "workspace_ids": list(reversed(ALL))
 check("GraphAgent: ลำดับอาคารไม่ทำให้ state ซ้ำ", len(GraphAgent._workspace_states) == 2)
 
 # ---- VectorAgent: ค้นต่ออาคาร ติดป้าย / store ขาดต้องบอก
-VectorAgent.vector_path_of = lambda ws: f"path/{ws}"
-VectorAgent._get_retriever = lambda path, k: FakeRetriever(path.split("/")[-1])
+VectorAgent.has_vector = lambda ws: True
+VectorAgent._search = fake_search
 VectorAgent._count_embedding_tokens = lambda t: 1
 vseen = {}
 VectorAgent._llm = SimpleNamespace(invoke=lambda p: (vseen.update(p=p), SimpleNamespace(content="ANSWER", usage_metadata=None))[1])
@@ -103,15 +108,16 @@ r = VectorAgent.vector_agent_node({"query": "Which building has the most AC?", "
 check("VectorAgent: ทุก chunk มีป้ายอาคาร", all(f"[Building: {campus.building_name(w)}] Content: doc of {w}" in r["vector_result"] for w in ALL))
 r = VectorAgent.vector_agent_node({"query": "AC in Synthetic Chamchuri 02?", "workspace_ids": ALL, "log": []})
 check("VectorAgent: ระบุชื่ออาคาร ค้นเฉพาะอาคารนั้น", "doc of chamchuri_02" in r["vector_result"] and "doc of chamchuri_01" not in r["vector_result"])
-VectorAgent.vector_path_of = lambda ws: "" if ws == "chamchuri_03" else f"path/{ws}"
+check("VectorAgent: ค้น store รวมครั้งเดียวต่อคำถาม พร้อมทุกอาคารที่เลือก", search_calls[-2:] == [ALL, ["chamchuri_02"]], str(search_calls))
+VectorAgent.has_vector = lambda ws: ws != "chamchuri_03"
 r = VectorAgent.vector_agent_node({"query": "Which building has the most AC?", "workspace_ids": ALL, "log": []})
 check("VectorAgent: store ขาดอาคารเดียว ไม่ตอบจากอาคารที่เหลือ", r["final_answer"].startswith("Error") and "Synthetic Chamchuri 03" in r["final_answer"])
 
 # ---- HybridAgent: ป้ายอาคารใน context, hint ครบทุกอาคาร, store ขาดต้องบอกใน context
 fg = FakeGraph()
 HybridAgent.GRAPH_DB = fg
-HybridAgent.vector_path_of = lambda ws: "" if ws == "chamchuri_03" else f"path/{ws}"
-HybridAgent._get_retriever = lambda path, k: FakeRetriever(path.split("/")[-1])
+HybridAgent.has_vector = lambda ws: ws != "chamchuri_03"
+HybridAgent._search = fake_search
 HybridAgent._count_embedding_tokens = lambda t: 1
 sent = {}
 HybridAgent._generate_cypher_cached = lambda key, ws, suffix, log: (sent.update(suffix=suffix), ("UNWIND $workspace_ids AS ws RETURN ws AS Building", empty_usage))[1]
@@ -122,6 +128,8 @@ check("HybridAgent: chunk มีป้ายอาคาร", "[Building: Synthe
 check("HybridAgent: hint มีทุกอาคารที่มี store", "doc of chamchuri_01" in sent["suffix"] and "doc of chamchuri_02" in sent["suffix"])
 check("HybridAgent: แจ้งอาคารที่ไม่มี store ใน context", "No vector store available for: Synthetic Chamchuri 03" in hseen["p"])
 check("HybridAgent: ส่งครบทุกอาคารให้ Cypher", [c for c in fg.calls if c[0].startswith("UNWIND")][0][1] == {"workspace_ids": ALL})
+check("HybridAgent: ค้น store รวมครั้งเดียว เฉพาะอาคารที่มีใน store", search_calls[-1] == ["chamchuri_01", "chamchuri_02"], str(search_calls[-1:]))
+check("HybridAgent: retrieved มี workspace_id ทุก chunk", all(r.get("workspace_id") == r["workspace"] for r in r["retrieved"]), str(r["retrieved"]))
 
 print(f"\nผ่าน {sum(checks)}/{len(checks)}")
 sys.exit(0 if all(checks) else 1)

@@ -9,10 +9,13 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parent.parent
 
 BUILDINGS = {
-    "chamchuri_01": {"name": "อาคารเฉลิมราชกุมารี 60 พรรษา", "vector_path": SRC / "Data/Chamchuri/vector_store_postfix"},
-    "chamchuri_02": {"name": "Synthetic Chamchuri 02", "vector_path": SRC / "Data/SyntheticCampus/chamchuri_02/vector_store"},
-    "chamchuri_03": {"name": "Synthetic Chamchuri 03", "vector_path": SRC / "Data/SyntheticCampus/chamchuri_03/vector_store"},
+    "chamchuri_01": {"name": "อาคารเฉลิมราชกุมารี 60 พรรษา"},
+    "chamchuri_02": {"name": "Synthetic Chamchuri 02"},
+    "chamchuri_03": {"name": "Synthetic Chamchuri 03"},
 }
+# vector store รวมทุกอาคาร (ทุก chunk มี metadata workspace_id) — สร้างด้วย vector_campus.py build (24 พ.ย. 2026)
+# store แยกต่ออาคารเดิม (Data/Chamchuri/vector_store_postfix, Data/SyntheticCampus/chamchuri_0{2,3}/vector_store) ยังอยู่ ไม่ถูกแก้
+CAMPUS_VECTOR_PATH = SRC / "Data/Campus/vector_store"
 
 
 def workspace_ids_of(state: dict) -> list[str]:
@@ -25,10 +28,10 @@ def building_name(ws: str) -> str:
     return BUILDINGS.get(ws, {}).get("name", ws)
 
 
-def vector_path_of(ws: str) -> str:
-    """path ของ vector store อาคารนี้ — "" ถ้ายังไม่ได้สร้าง"""
-    p = BUILDINGS.get(ws, {}).get("vector_path")
-    return str(p) if p and (Path(p) / "index.faiss").exists() else ""
+def has_vector(ws: str) -> bool:
+    """อาคารนี้อยู่ใน vector store รวมหรือไม่ (อ่าน campus_manifest.json)"""
+    import vector_campus
+    return (CAMPUS_VECTOR_PATH / "index.faiss").exists() and ws in vector_campus.load_manifest(CAMPUS_VECTOR_PATH)["workspaces"]
 
 
 def buildings_named_in(query: str, workspace_ids: list[str]) -> list[str]:

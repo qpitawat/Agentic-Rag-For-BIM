@@ -12,6 +12,8 @@ from langchain_core.documents import Document
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from tenacity import retry, stop_after_attempt, wait_exponential
 
+import vector_campus
+
 load_dotenv()
 gemini_api_key = os.getenv("Gemini_key")
 
@@ -40,7 +42,7 @@ def load_json(json_path: str) -> list:
     return elements
 
 
-def _element_to_document(element: dict) -> Document | None:
+def _element_to_document(element: dict, workspace_id: str | None = None) -> Document | None:
     meta = element.get("metadata", {})
     props = element.get("properties", {})
     name = meta.get("name", "")
@@ -94,6 +96,7 @@ def _element_to_document(element: dict) -> Document | None:
             "brick_class": brick,
             "name": name,
             "tag": tag,
+            **({"workspace_id": workspace_id} if workspace_id else {}),
         },
     )
 
@@ -137,7 +140,9 @@ def _embed_all(embedding: GoogleGenerativeAIEmbeddings, docs: list, workers: int
 
 
 def build_vector_store(elements: list, output_path: str, workers: int = EMBED_WORKERS,
-                        checkpoint_every: int = CHECKPOINT_EVERY, limit: int | None = None) -> None:
+                        checkpoint_every: int = CHECKPOINT_EVERY, limit: int | None = None,
+                        workspace_id: str | None = None) -> None:
+    vector_campus.check_output_path(output_path)  # กันทุกทางที่เรียก (รวม data_pipeline.py) ไม่ให้ทับ store ของ paper/store เดิม
     embedding = GoogleGenerativeAIEmbeddings(
         model="models/gemini-embedding-2",
         google_api_key=gemini_api_key
@@ -146,7 +151,7 @@ def build_vector_store(elements: list, output_path: str, workers: int = EMBED_WO
     docs = []
     skipped = 0
     for el in elements:
-        doc = _element_to_document(el)
+        doc = _element_to_document(el, workspace_id)
         if doc:
             docs.append(doc)
         else:
@@ -195,10 +200,10 @@ def build_vector_store(elements: list, output_path: str, workers: int = EMBED_WO
 
 
 def run(json_path: str, output_path: str, workers: int = EMBED_WORKERS,
-        checkpoint_every: int = CHECKPOINT_EVERY, limit: int | None = None) -> None:
+        checkpoint_every: int = CHECKPOINT_EVERY, limit: int | None = None, workspace_id: str | None = None) -> None:
     elements = load_json(json_path)
     build_vector_store(elements, output_path, workers=workers,
-                        checkpoint_every=checkpoint_every, limit=limit)
+                        checkpoint_every=checkpoint_every, limit=limit, workspace_id=workspace_id)
 
 
 if __name__ == "__main__":
@@ -207,7 +212,12 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="Build the Chamchuri FAISS vector store")
     parser.add_argument("--json-path", default=os.path.join(workspace, "debug_json", "unified_data.json"))
-    parser.add_argument("--output-path", default=os.path.join(workspace, "vector_store"))
+    parser.add_argument("--output-path", required=True,
+                        help="ต้องระบุทุกครั้ง · ต้องเป็น path ใหม่ (ห้ามเป็น store ของ paper หรือ store ที่มีอยู่)")
+    parser.add_argument("--workspace-id", default=None, help="ใส่เป็น metadata workspace_id ทุก chunk")
+    parser.add_argument("--append-to", default=None,
+                        help="store รวมต้นทาง: embed อาคารนี้ไว้ที่ <output-path>_part_<ws> แล้วเขียน store รวมใหม่ที่ "
+                             "--output-path = ต้นทาง + อาคารนี้ (store รวมต้นทางไม่ถูกแก้)")
     parser.add_argument("--workers", type=int, default=EMBED_WORKERS,
                          help="Parallel embed_content() calls in flight (default: %(default)s)")
     parser.add_argument("--checkpoint-every", type=int, default=CHECKPOINT_EVERY,
@@ -216,11 +226,14 @@ if __name__ == "__main__":
                          help="Only embed the first N documents — for a quick end-to-end smoke test")
     args = parser.parse_args()
 
-    run(
-        json_path=args.json_path,
-        output_path=args.output_path,
-        workers=args.workers,
-        checkpoint_every=args.checkpoint_every,
-        limit=args.limit,
-    )
+    if args.append_to:
+        assert args.workspace_id, "--append-to ต้องใส่ --workspace-id"
+        vector_campus.check_output_path(args.output_path)
+        if args.workspace_id in vector_campus.load_manifest(args.append_to)["workspaces"]:
+            raise SystemExit(f"{args.workspace_id} มีใน {args.append_to} อยู่แล้ว")
+        part = args.output_path.rstrip("/\\") + f"_part_{args.workspace_id}"
+        run(args.json_path, part, args.workers, args.checkpoint_every, args.limit, args.workspace_id)
+        vector_campus.append_building(args.append_to, args.workspace_id, part, args.output_path)
+    else:
+        run(args.json_path, args.output_path, args.workers, args.checkpoint_every, args.limit, args.workspace_id)
     print("Vector Store build complete")
