@@ -122,11 +122,63 @@ def _load_cache() -> dict:
     if _cache is None:
         _cache = {}
         if _CACHE_PATH.exists():
+            bad = 0
             for line in _CACHE_PATH.read_text(encoding="utf-8").splitlines():
                 if line.strip():
-                    rec = json.loads(line)
+                    try:
+                        rec = json.loads(line)
+                    except json.JSONDecodeError:
+                        bad += 1
+                        continue
                     _cache[rec["key"]] = rec["grade"]
+            if bad:
+                print(f"[grade cache] skipped {bad} unreadable line(s) in {_CACHE_PATH.name}")
     return _cache
+
+
+def _append_cache_record(key: str, grade: dict) -> None:
+    """เขียน 1 record = 1 บรรทัด ด้วย write ครั้งเดียว (O_APPEND, ไม่ผ่าน buffer) แล้ว flush ลงดิสก์ทันที
+    ภายใต้ lock ข้าม process (ไฟล์ <cache>.lock) — บน Windows O_APPEND คือ seek ไปท้ายแล้วค่อยเขียน ไม่ atomic
+    ข้าม process เมื่อหลาย process เขียนพร้อมกันบรรทัดจึงทับ/ปนกันได้ (_cache_lock กันได้แค่ภายใน process)"""
+    data = (json.dumps({"key": key, "grade": grade}, ensure_ascii=False) + "\n").encode("utf-8")
+    _CACHE_PATH.parent.mkdir(exist_ok=True)
+    lock_fd = os.open(str(_CACHE_PATH) + ".lock", os.O_RDWR | os.O_CREAT)
+    try:
+        _lock_file(lock_fd)
+        fd = os.open(_CACHE_PATH, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0))
+        try:
+            os.write(fd, data)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    finally:
+        _unlock_file(lock_fd)
+        os.close(lock_fd)
+
+
+if os.name == "nt":
+    import msvcrt
+
+    def _lock_file(fd):
+        os.lseek(fd, 0, 0)
+        while True:
+            try:
+                msvcrt.locking(fd, msvcrt.LK_LOCK, 1)  # รอได้ ~10 วินาทีต่อครั้ง แล้ว OSError → ลองใหม่
+                return
+            except OSError:
+                continue
+
+    def _unlock_file(fd):
+        os.lseek(fd, 0, 0)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+else:
+    import fcntl
+
+    def _lock_file(fd):
+        fcntl.flock(fd, fcntl.LOCK_EX)
+
+    def _unlock_file(fd):
+        fcntl.flock(fd, fcntl.LOCK_UN)
 
 
 def llm_grade(question: str, expected_claims: list, actual_answer: str) -> dict:
@@ -158,9 +210,7 @@ def llm_grade(question: str, expected_claims: list, actual_answer: str) -> dict:
             grade["claims"][i] = {"claim": c, "present": bool(j.present), "evidence": j.evidence}
     with _cache_lock:
         cache[key] = grade
-        _CACHE_PATH.parent.mkdir(exist_ok=True)
-        with open(_CACHE_PATH, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"key": key, "grade": grade}, ensure_ascii=False) + "\n")
+        _append_cache_record(key, grade)
     return grade
 
 
@@ -317,10 +367,8 @@ def check_items_llm(question: str, items: list, actual_answer: str, list_answer:
                  "extra_values": list(out.extra_values) if list_answer else [], "note": out.note}
         with _cache_lock:
             cache[key] = grade
-            _CACHE_PATH.parent.mkdir(exist_ok=True)
-            with open(_CACHE_PATH, "a", encoding="utf-8") as f:
-                f.write(json.dumps({"key": key, "grade": grade}, ensure_ascii=False) + "\n")
-    res = {"TP": 0, "TN": 0, "FP": 0, "FN": 0, "FP_fabricated": 0, "FP_wrong": 0, "FP_extra": 0, "outcomes": {}, "grade": grade}
+            _append_cache_record(key, grade)
+    res ={"TP": 0, "TN": 0, "FP": 0, "FN": 0, "FP_fabricated": 0, "FP_wrong": 0, "FP_extra": 0, "outcomes": {}, "grade": grade}
     extras = [str(x).strip().lower() for x in grade["extra_values"]]
     members_all = [it["value"] for it in items if it["kind"] == "answerable" and it["value"] not in ("Yes", "No")]
     if members_all and not any(_CODE.fullmatch(m) for m in members_all):
