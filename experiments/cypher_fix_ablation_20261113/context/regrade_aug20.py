@@ -1,6 +1,6 @@
 import sys, pandas as pd, numpy as np
-sys.path.insert(0, '.')
-from regrade_results import regrade
+sys.path.insert(0, 'src')
+from bim_rag.evaluation.regrade import regrade
 x = pd.read_excel('Results/graph_fallback_eval_20260820_165314.xlsx', 'Results')
 x = x[x.Agent.isin(['graph', 'hybrid'])].reset_index(drop=True)
 g = regrade(x, workers=8)

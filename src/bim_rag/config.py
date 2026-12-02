@@ -1,9 +1,3 @@
-"""Every file path and environment variable name the project uses, in one place.
-
-Paths are absolute (built from the repo root) unless the name ends in _REL. The _REL
-values are relative strings kept exactly as the original scripts used them, because
-they are CLI defaults or are written into result files; run commands from the repo root.
-"""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]

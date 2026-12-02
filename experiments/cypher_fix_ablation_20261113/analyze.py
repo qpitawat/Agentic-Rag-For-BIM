@@ -1,21 +1,3 @@
-"""Summarise BEFORE vs AFTER runs for the poster (2026-11-13).
-
-Reads raw/<cond>_<agent>_run<k>.jsonl and writes:
-  tables/summary.md            per-configuration metrics (mean over runs, SD of F1)
-  tables/per_category.md       per-category metrics
-  tables/bootstrap.md          paired bootstrap 95% CIs, after - before
-  tables/failure_cases.md      N-017 / N-024 / M-004 Cypher + answers, all runs
-  tables/review_grade_changes.md   every (question, run) whose automatic grade differs before vs after
-  tables/review_negatives_not_refused.md  every negative answer that is not a refusal (any grade)
-  tables/context_august.md     paper numbers + Aug-20 rows regraded with the same grader (no CIs)
-
-Definitions (all on the automatic grader's TP/TN/FP/FN, eval_common.check_answer_llm):
-  P/R/F1      claim-level, pooled over the 60 answerable questions of one run
-  RA (auto)   share of the 40 negative questions with FP == 0 (empty answer also counted as refusal)
-  RA (flagged) RA (auto) but a negative answer the refusal detector does not recognise as a refusal
-              counts as NOT refused (these are the rows listed for manual review)
-  Fully correct  evaluator.fully_correct_mask (FP == 0 and FN == 0)
-"""
 import json
 import re
 import sys
@@ -26,8 +8,8 @@ import pandas as pd
 
 EXP = Path(__file__).resolve().parent
 SRC = EXP.parents[1]
-sys.path.insert(0, str(SRC))
-from eval_common import fully_correct_mask  # noqa: E402
+sys.path.insert(0, str(SRC / "src"))
+from bim_rag.evaluation.grading import fully_correct_mask  # noqa: E402
 
 RAW, TAB = EXP / "raw", EXP / "tables"
 TAB.mkdir(exist_ok=True)
@@ -35,9 +17,8 @@ CATS = ["Factual", "Relational", "Multi-hop", "Negative"]
 FAIL_IDS = ["N-017", "N-024", "M-004"]
 N_BOOT, SEED = 10_000, 20261113
 
-# A negative answer counts as a refusal only if it says the data does not have the answer.
-# Deliberately strict: "No, the roof has no helipad" is NOT a refusal (it asserts a fact), so it is
-# flagged for manual review. Over-flagging is intended.
+# A negative answer is a refusal only if it says the data has no answer.
+# "No, the roof has no helipad" states a fact, so it is not a refusal and goes to manual review.
 REFUSAL_RE = re.compile(
     r"(i don'?t know|i do not know|not (recorded|available|specified|provided|found|listed|included|present)"
     r"|no (information|data|record)|does not (contain|include|provide|specify|record|have (any )?(information|data|record))"
@@ -127,9 +108,6 @@ def fmt(x, d=4):
 
 
 def boot(before, after):
-    """Paired bootstrap by question (stratified: answerable questions for F1, negatives for RA).
-    Each resample draws question ids with replacement; F1 is pooled over all runs of the drawn
-    questions, RA is the mean over all runs of the drawn negatives. Returns observed diff and CI."""
     rng = np.random.default_rng(SEED)
     out = {}
 
@@ -165,7 +143,7 @@ def main():
             for a in ("hybrid", "graph", "keyword-routed", "llm-routed")}
     data = {k: v for k, v in data.items() if v is not None}
 
-    # ---------------- summary
+    # summary
     L = ["| Agent | Condition | Runs | Precision | Recall | F1 (SD) | RA auto | RA flagged | Fully correct /100 | "
          "Uncached in | Cached in | Output (incl. thinking) | Routing | Total tok/q | Embedding tok/q | Latency s | "
          "Cypher rows / empty / error (sum over runs) | Repair used | Routed to hybrid /run |",
@@ -188,7 +166,7 @@ def main():
                      f"{fmt(r.RA_flagged)} | {int(r.FullyCorrect)} | {r.TotalTok:,.1f} |")
     (TAB / "summary.md").write_text("\n".join(L) + "\n", encoding="utf-8")
 
-    # ---------------- per category
+    # per category
     L = ["| Agent | Condition | Category | n | Precision | Recall | F1 | RA auto | RA flagged | Fully correct (mean/run) |",
          "|---|---|---|---|---|---|---|---|---|---|"]
     for (c, a), df in data.items():
@@ -206,7 +184,7 @@ def main():
                          f"{per.FullyCorrect.mean():.2f} |")
     (TAB / "per_category.md").write_text("\n".join(L) + "\n", encoding="utf-8")
 
-    # ---------------- bootstrap
+    # bootstrap
     L = [f"Paired bootstrap by question, {N_BOOT:,} resamples, seed {SEED}. Stratified: the 60 answerable questions "
          "are resampled for F1 and the 40 negatives for RA, all 3 runs of a drawn question kept together. "
          "Diff = after - before.\n",
@@ -222,7 +200,7 @@ def main():
                 L.append(f"| {a} | {k} (pooled over runs) | {fmt(vals[k][0])} | {fmt(vals[k][1])} | {obs:+.4f} | [{lo:+.4f}, {hi:+.4f}] |")
     (TAB / "bootstrap.md").write_text("\n".join(L) + "\n", encoding="utf-8")
 
-    # ---------------- failure cases
+    # failure cases
     L = []
     for qid in FAIL_IDS:
         for a in ("hybrid", "graph"):
@@ -240,7 +218,7 @@ def main():
                     L.append("Answer: " + str(r["Agent Answer"]).strip().replace("\n", " ") + "\n")
     (TAB / "failure_cases.md").write_text("\n".join(L) + "\n", encoding="utf-8")
 
-    # ---------------- review lists
+    # review lists
     L = ["Every (question, run) where the automatic grade (TP,TN,FP,FN) differs between BEFORE run k and AFTER run k. "
          "Runs are independent replicates, so run k is paired with run k by index only.\n"]
     for a in ("hybrid", "graph", "keyword-routed", "llm-routed"):
@@ -273,7 +251,7 @@ def main():
             L.append(f"| {a} | {c} | {r['Query ID']} | {r.Run} | {'refused (TN)' if r.FP == 0 else 'NOT refused (FP)'} | {ans} |")
     (TAB / "review_negatives_not_refused.md").write_text("\n".join(L) + "\n", encoding="utf-8")
 
-    # ---------------- August context (same metric code, no CIs)
+    # August context (same metric code, no CIs)
     ctx = EXP / "context" / "aug20_graph_hybrid_llmregraded.xlsx"
     if ctx.exists():
         g = pd.read_excel(ctx)

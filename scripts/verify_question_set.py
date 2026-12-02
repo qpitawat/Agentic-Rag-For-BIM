@@ -1,4 +1,3 @@
-"""Check a generated question set independently of the generator (bim_rag.question_gen.verify)."""
 import runpy
 import sys
 from pathlib import Path

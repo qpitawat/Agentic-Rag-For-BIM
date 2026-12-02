@@ -1,20 +1,3 @@
-"""
-ทดสอบ vector store รวม (vector_campus.py) ก่อนใช้กับ agent — ไม่เรียก embedding API ไม่เรียก LLM
-
-  python tests/test_vector_campus.py [--campus Data/Campus/vector_store] [--scratch <dir>] [--skip-append]
-
-1) จำนวน: ntotal = 127,300 · ต่ออาคาร = ntotal ของ store ต้นทาง · docstore/id_map ครบ · workspace_id ตรงช่วง
-2) เนื้อหา: vector ในช่วงของแต่ละอาคาร = reconstruct ของต้นทางทุกบิต · page_content + metadata เดิม 5 field ตรงทุก chunk
-3) ตึกเดียว: คำค้น = vector ที่มีอยู่ (สุ่มอาคารละ 300 จากอาคารนั้น + 100 จากอาคารอื่น, seed 2026) · k = 10, 25, 50
-   ค้นทีละคำค้น (nq = 1 แบบที่ agent ค้นจริง) · (id ของ store รวม − start) และระยะทางต้องตรงกับ store แยกทุกตำแหน่งตามลำดับ
-   + เทียบผ่าน LangChain FAISS.load_local(store แยก).similarity_search_with_score_by_vector (ทางเดียวกับ retriever เดิม) 50 คำค้นต่ออาคาร
-4) หลายตึก: ทุกผลอยู่ในอาคารที่เลือก และระยะทาง top-k = ค่าที่คำนวณตรงด้วย numpy บนชุด id ที่เลือก (100 คำค้นต่อชุด)
-   (01 กับ 02 มี vector ซ้ำกันจริง จึงเทียบระยะทาง ไม่เทียบ id เมื่อเสมอกัน)
-5) append: build 01+02 ลง scratch แล้ว append 03 ต้องเท่ากับ store รวม 3 อาคารทุก vector/chunk/ช่วง
-6) ตัวกัน: เขียนลง store ของ paper / path ที่มี store / append อาคารที่มีอยู่ / ใช้ store ของ paper เป็นต้นทาง ต้องล้มทุกกรณี
-ผล: Results/report2/p6/vector_campus_test.json
-"""
-
 import argparse
 import json
 import shutil
@@ -26,8 +9,9 @@ import faiss
 import numpy as np
 
 SRC = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(SRC))
-import vector_campus as vc  # noqa: E402
+sys.path.insert(0, str(SRC / "src"))
+from bim_rag.config import REPORT_DIR  # noqa: E402
+from bim_rag.ingest import campus_vector_store as vc  # noqa: E402
 
 SOURCES = {"chamchuri_01": "Data/Chamchuri/vector_store_postfix",
            "chamchuri_02": "Data/SyntheticCampus/chamchuri_02/vector_store",
@@ -44,7 +28,7 @@ def check(name, ok, detail=""):
     print(f"{'✓' if ok else '✗'} {name}" + (f": {detail}" if detail else ""), flush=True)
 
 
-class NoEmbed:  # LangChain FAISS.load_local ต้องมี embeddings — ห้ามเรียกจริง
+class NoEmbed:  # LangChain FAISS.load_local ต้องมี embeddings, ห้ามเรียกจริง
     def embed_query(self, t):
         raise RuntimeError("ห้ามเรียก embedding ใน test")
 
@@ -62,7 +46,7 @@ def main():
     man = cs.manifest
     rng = np.random.default_rng(2026)
 
-    # ---- 1) จำนวน
+    # counts
     check("ntotal = 127,300", cs.index.ntotal == 127300, str(cs.index.ntotal))
     check("manifest ntotal = index", man["ntotal"] == cs.index.ntotal)
     check("docstore / id_map ครบ", len(cs.docstore._dict) == len(cs.id_map) == cs.index.ntotal)
@@ -77,7 +61,7 @@ def main():
     check("ช่วง id ต่อกันไม่ซ้อน", all(starts[j][0] + starts[j][1] == starts[j + 1][0] for j in range(len(starts) - 1))
           and starts[0][0] == 0 and sum(c for _, c in starts) == cs.index.ntotal, str(starts))
 
-    # ---- 2) เนื้อหา
+    # content
     for ws, (sidx, vec, docs) in src.items():
         i = man["workspaces"][ws]
         mv = cs.index.reconstruct_n(i["start"], i["count"])
@@ -90,7 +74,7 @@ def main():
         check(f"{ws}: workspace_id ตรงช่วงทุก chunk", bad_ws == 0, f"ผิด {bad_ws}")
         check(f"{ws}: page_content + metadata เดิมตรงทุก chunk", bad_doc == 0, f"ผิด {bad_doc}")
 
-    # ---- 3) ตึกเดียว
+    # single building
     t0 = time.monotonic()
     single = {}
     for ws, (sidx, vec, docs) in src.items():
@@ -128,7 +112,7 @@ def main():
             bad += a_ != b_
         check(f"{ws}: ตรงกับ LangChain similarity_search ของ store แยก (50 คำค้น, k=50)", bad == 0, f"ไม่ตรง {bad}")
 
-    # ---- 4) หลายตึก
+    # several buildings
     allv = cs.index.reconstruct_n(0, cs.index.ntotal)
     for sel in (["chamchuri_01", "chamchuri_02"], ["chamchuri_01", "chamchuri_02", "chamchuri_03"], ["chamchuri_02", "chamchuri_03"]):
         ids = cs.ids_of(sel)
@@ -143,7 +127,7 @@ def main():
         check(f"หลายตึก {'+'.join(s[-2:] for s in sel)}: ระยะทาง top-50 = คำนวณตรง (100 คำค้น)", bad_d == 0, f"ผิด {bad_d}")
     del allv
 
-    # ---- 6) ตัวกัน (ไม่เขียนอะไร — ต้องล้มตั้งแต่ตรวจ path)
+    # guards (nothing is written, must fail at the path check)
     def must_fail(name, fn):
         try:
             fn()
@@ -155,7 +139,7 @@ def main():
     must_fail("ห้ามเขียนทับ store รวมที่มีอยู่", lambda: vc.check_output_path(SRC / a.campus))
     must_fail("ห้ามเขียนทับ store แยกที่มีอยู่", lambda: vc.check_output_path(SRC / SOURCES["chamchuri_02"]))
 
-    # ---- 5) append (เขียนลง scratch เท่านั้น)
+    # append (scratch dir only)
     if not a.skip_append:
         sc = Path(a.scratch) if a.scratch else None
         assert sc is not None, "--scratch ต้องระบุ (ห้ามเขียนใน repo)"
@@ -179,7 +163,7 @@ def main():
 
     RES["failed"] = failed
     RES["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S")
-    out = SRC / "Results/report2/p6/vector_campus_test.json"
+    out = REPORT_DIR / "p6/vector_campus_test.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(RES, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"\nไม่ผ่าน {failed} · ผล {out.relative_to(SRC)}")

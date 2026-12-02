@@ -1,12 +1,3 @@
-"""Run one (condition, agent, run) pass over the 100-question legacy set with a variant agent copy.
-
-Reuses evaluator.run_agent_pass unchanged (same grader: eval_common.check_answer_llm, same
-token/latency accounting). Only model.GraphAgent / model.HybridAgent are swapped for the
-copies in variants/<cond>/ before evaluator is imported.
-
-  python experiments/cypher_fix_ablation_20261113/run_condition.py --cond after --agent hybrid --run 1
-  python experiments/cypher_fix_ablation_20261113/run_condition.py --cond before --agent graph --run 1 --ids N-017,N-024,M-004
-"""
 import argparse
 import importlib.util
 import json
@@ -16,18 +7,21 @@ from pathlib import Path
 
 EXP = Path(__file__).resolve().parent
 SRC = EXP.parents[1]
-sys.path.insert(0, str(SRC))
+sys.path.insert(0, str(SRC / "src"))
+
+# the variant files replace these modules before the evaluator imports them
+MODULES = {"GraphAgent": "bim_rag.agents.graph_agent", "HybridAgent": "bim_rag.agents.hybrid_agent"}
 
 
 def load_variant(cond: str):
     for name in ("GraphAgent", "HybridAgent"):
         path = EXP / "variants" / cond / f"{name}.py"
-        spec = importlib.util.spec_from_file_location(f"model.{name}", path)
+        spec = importlib.util.spec_from_file_location(MODULES[name], path)
         mod = importlib.util.module_from_spec(spec)
-        sys.modules[f"model.{name}"] = mod
+        sys.modules[MODULES[name]] = mod
         spec.loader.exec_module(mod)
-    # evaluator imports model.MultiBuildingAgent, which is not in the repo; it is only used for
-    # cross-building questions (none in this 100-question set), so a stub is enough.
+    # the old evaluator imported model.MultiBuildingAgent; the 100-question set has no
+    # cross-building questions, so a stub is enough
     stub = types.ModuleType("model.MultiBuildingAgent")
     stub.multi_building_agent_node = lambda state: (_ for _ in ()).throw(RuntimeError("not used"))
     sys.modules["model.MultiBuildingAgent"] = stub
@@ -45,10 +39,9 @@ def main():
     load_variant(a.cond)
     import contextlib
     import pandas as pd
-    import evaluator
+    from bim_rag.evaluation import single_building as evaluator
 
-    # MLflow off: parallel processes race on creating one sqlite store, and every value it
-    # would log is already in the per-run jsonl/xlsx written below.
+    # MLflow off: parallel runs fight over one sqlite file, and the jsonl/xlsx below keep the same values
     class _NoMlflow:
         start_run = staticmethod(lambda **k: contextlib.nullcontext())
         def __getattr__(self, name):
@@ -63,8 +56,8 @@ def main():
         keep = set(a.ids.split(","))
         cases = [c for c in cases if c["query_id"] in keep]
 
-    # provenance: the exact cached Cypher-prompt prefix this condition sends
-    agent_mod = sys.modules["model.GraphAgent" if a.agent == "graph" else "model.HybridAgent"]
+    # save the cached Cypher prompt prefix this condition sends
+    agent_mod = sys.modules[MODULES["GraphAgent" if a.agent == "graph" else "HybridAgent"]]
     wstate = agent_mod._get_workspace_state("chamchuri_01")
     prefix = wstate["static_prefix"]
     if a.cond == "before":

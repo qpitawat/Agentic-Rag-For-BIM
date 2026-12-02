@@ -1,17 +1,3 @@
-"""
-ตรวจว่า LLM grader ไม่ใจดีเกินไป และตัดสินคงที่
-
-  1) คำตอบที่จงใจทำให้ผิด ต้องถูกตัดสินว่าผิดทั้งหมด:
-     - สลับคำตอบกับคำถามอื่น
-     - เปลี่ยนตัวเลขในคำตอบ (+100 / เปลี่ยนหลัก)
-     - เปลี่ยนรหัสอุปกรณ์ (เลขท้าย +1)
-     - ตอบ "I don't know" กับคำถามที่มีคำตอบ
-     - ตอบเฉพาะเจาะจงกับคำถามที่ต้องปฏิเสธ
-  2) ความคงที่: ตรวจคำตอบเดิมซ้ำโดยไม่ใช้ cache แล้วเทียบผล
-
-  python tests/test_llm_grader.py Results/eval_hybrid_planB_graph_3runs_20261002.xlsx
-"""
-
 import random
 import re
 import sys
@@ -20,9 +6,9 @@ from pathlib import Path
 import pandas as pd
 from dotenv import load_dotenv
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 load_dotenv()
-import eval_common  # noqa: E402
+from bim_rag.evaluation import grading  # noqa: E402
 
 rng = random.Random(7)
 
@@ -53,7 +39,7 @@ def bump_code(text):
 
 
 def correct(must_reject, claims, q, ans):
-    tp, tn, fp, fn, g = eval_common.check_answer_llm(q, must_reject, claims, ans)
+    tp, tn, fp, fn, g = grading.check_answer_llm(q, must_reject, claims, ans)
     return fn == 0 and fp == 0, g
 
 
@@ -70,7 +56,7 @@ def main():
         pool = pool[~pool["Agent Answer"].astype(str).str.lower().apply(lambda a: any(c in a for c in claims))]
         other = pool.sample(1, random_state=rng.randint(0, 9999)).iloc[0]
         cases.append(("answer from another question", r, str(other["Agent Answer"])))
-    # เปลี่ยน "ตัวคำตอบที่ถูก" เองในคำตอบ (ตัวเลข/รหัสที่อยู่ใน expected claims) — ไม่ใช่ค่าอื่นในประโยค
+    # เปลี่ยน "ตัวคำตอบที่ถูก" เองในคำตอบ (ตัวเลข/รหัสที่อยู่ใน expected claims), ไม่ใช่ค่าอื่นในประโยค
     for _, r in pos.iterrows():
         ans = str(r["Agent Answer"])
         for c in claims_of(r["Expected Claims"]):
@@ -103,11 +89,11 @@ def main():
     for _, r in res[res.graded_correct].iterrows():
         print(f"   ACCEPTED: {r.query_id} [{r.kind}] exp={r.expected} ans={r.answer[:120]!r} note={r.note}")
 
-    # 2) stability: regrade original answers bypassing cache
-    eval_common._cache = {}
-    eval_common._CACHE_PATH = Path(sys.argv[1]).with_suffix(".stability_cache.jsonl")
-    if eval_common._CACHE_PATH.exists():
-        eval_common._CACHE_PATH.unlink()
+    # stability: grade the original answers again without the cache
+    grading._cache = {}
+    grading._CACHE_PATH = Path(sys.argv[1]).with_suffix(".stability_cache.jsonl")
+    if grading._CACHE_PATH.exists():
+        grading._CACHE_PATH.unlink()
     flips = []
     full = pd.read_excel(Path(sys.argv[1]).with_name(Path(sys.argv[1]).stem + "_llmgraded.xlsx"), sheet_name="Results")
     full = full[full["Run"] == 1]
@@ -117,7 +103,7 @@ def main():
         if ok != bool(r["Correct (LLM)"]):
             flips.append(r["Query ID"])
     print(f"\n2) Stability: regraded {len(full)} answers without cache → {len(flips)} verdict flips {flips}")
-    eval_common._CACHE_PATH.unlink(missing_ok=True)
+    grading._CACHE_PATH.unlink(missing_ok=True)
 
     out = Path(sys.argv[1]).with_name("llm_grader_test.xlsx")
     res.to_excel(out, index=False)

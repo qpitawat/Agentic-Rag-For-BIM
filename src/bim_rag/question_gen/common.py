@@ -1,10 +1,3 @@
-"""
-ค่าตั้งต้นที่ใช้ร่วมกัน + ตัวโหลดข้อมูลฝั่ง generator (อ่านจาก Excel ต้นทาง)
-
-ฝั่งตรวจ (verify.py) โหลดข้อมูลเองจาก JSON ของ pipeline ด้วยโค้ดแยก — ห้าม import ตัวโหลดจากไฟล์นี้
-เพื่อให้การคำนวณเฉลยซ้ำเป็นอิสระจาก generator จริง
-"""
-
 import re
 from pathlib import Path
 
@@ -34,7 +27,7 @@ MISSING_ATTRS = {
     "warranty expiry date": ["warranty", "warranty_expiry"],
     "purchase price": ["price", "purchase_price"],
 }
-# ข้อมูลระดับชั้นที่ไม่มีในข้อมูล (ตรวจแล้วว่าไม่มีคำเหล่านี้ใน IFC/Excel) — แนบกับคำถามที่ไม่มีอุปกรณ์หลัก
+# ข้อมูลระดับชั้นที่ไม่มีในข้อมูล (ตรวจแล้วว่าไม่มีคำเหล่านี้ใน IFC/Excel), แนบกับคำถามที่ไม่มีอุปกรณ์หลัก
 FLOOR_MISSING_ATTRS = {
     "monthly electricity consumption": ["electricity consumption", "energy consumption"],
     "maximum occupancy": ["occupancy"],
@@ -42,7 +35,7 @@ FLOOR_MISSING_ATTRS = {
     "cleaning schedule": ["cleaning schedule"],
     "indoor air quality reading": ["air quality"],
 }
-# สิ่งที่ไม่มีในข้อมูลเลย (ตรวจแล้วว่าไม่มีคำเหล่านี้ใน IFC/Excel) — ใช้กับคำถามนอกขอบเขต
+# สิ่งที่ไม่มีในข้อมูลเลย (ตรวจแล้วว่าไม่มีคำเหล่านี้ใน IFC/Excel), ใช้กับคำถามนอกขอบเขต
 OUT_OF_SCOPE = {
     "Wi-Fi access point": ["wifi", "wi-fi", "access point"],
     "EV charger": ["ev charger"],
@@ -66,7 +59,7 @@ _THAI_NUM = re.compile(r"^ระดับพื้นชั้น\s*(\d+|M\d)$")
 
 
 def canon_floor(v) -> str | None:
-    """ชั้นในรูปแบบมาตรฐาน: '5', 'M1', 'B' (ใต้ดิน), 'R' (หลังคา/ดาดฟ้า) — None ถ้าไม่ใช่ชั้น (เช่น 'Lift', ช่วง '1-20')"""
+    """ชั้นในรูปแบบมาตรฐาน: '5', 'M1', 'B' (ใต้ดิน), 'R' (หลังคา/ดาดฟ้า), None ถ้าไม่ใช่ชั้น (เช่น 'Lift', ช่วง '1-20')"""
     s = "" if v is None or (isinstance(v, float) and pd.isna(v)) else str(v).strip()
     if re.fullmatch(r"\d+|M\d|B|R", s):
         return s

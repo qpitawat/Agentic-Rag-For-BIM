@@ -4,6 +4,23 @@
 
 ---
 
+## 2026-12-02 — จัดโครงสร้าง repo ใหม่ (branch `refactor/cleanup`, ยังไม่ commit)
+
+ไม่ได้แก้ตรรกะ prompt, Cypher, การให้คะแนน หรือตัวเลขใด ๆ ย้ายไฟล์และเขียน comment ใหม่อย่างเดียว
+
+- โค้ดหลักย้ายเข้า `src/bim_rag/` (agents, multi_building, routing, evaluation, ingest, question_gen, reporting, baselines)
+- คำสั่งที่ใช้รันอยู่ใน `scripts/` ชื่อแบบ verb_noun เช่น `evaluate_agents.py`, `make_cost_table.py`
+- path ของ Results ทั้งหมดอ่านผ่าน `src/bim_rag/config.py` ไฟล์ใน `Results/` ไม่ได้ย้าย
+- `Results/INDEX.md` บอกว่าตาราง/รูปไหนมาจากสคริปต์ไหน, `Results/PATH_MAP.csv` บอกว่าไฟล์เก่าย้ายไปไหน
+- ไฟล์ที่ไม่ใช้ย้ายไป `archive/` (MainAgent, JudgeAgent, tests/test.py) พร้อมเหตุผลใน `archive/README.md`
+- เอา docstring ยาวหัวไฟล์ออก เขียน comment ให้สั้นลง
+- README ใหม่, `requirements.txt` ระบุเวอร์ชัน, `pyproject.toml`
+- ตรวจกับ baseline ก่อน refactor: ผล test และสคริปต์ทำตารางออกมาเหมือนเดิม (ต่างแค่ path/ชื่อไฟล์ในข้อความ)
+
+**ต้องทำต่อ:** เปลี่ยน Gemini key (เคยหลุดใน `testapi.py` ใน git history ของ branch เก่า)
+
+---
+
 ## 2026-11-15 — งานรายงาน 2 (กำลังทำ): แก้ evaluator.py, เพิ่ม --top-k, สร้างที่มาตัวเลข paper, ชุด pool231
 
 บันทึกเต็มอยู่ที่ `Results/report2/progress.md` จะสรุปลงที่นี่ตอนจบงาน

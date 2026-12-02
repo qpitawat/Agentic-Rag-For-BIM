@@ -1,12 +1,3 @@
-"""
-เลือกชุด pilot จากชุดที่สร้างแล้ว: ช่องละ 1 ข้อ (ประเภท × อาคาร) ให้แต่ละประเภทและอาคารมีข้อตอบได้ ข้อปฏิเสธ และข้อแนบท้ายเท่ากัน
-
-  python -m qgen.pilot Data/QuestionSets/qset_single_n210_s31_fr33/questions.json --seed 7 --out Data/QuestionSets/qset_pilot21_fr33_s7
-
-query_id เดิมคงไว้เพื่อโยงกลับชุดต้นทาง คู่ของข้อที่เลือกไม่อยู่ในชุดนี้ pair_of จึงเป็น null
-ผล: questions.json, pilot_log.json (SHA256 ของต้นทาง, seed, เหตุผลการเลือกของแต่ละข้อ)
-"""
-
 import argparse
 import hashlib
 import json

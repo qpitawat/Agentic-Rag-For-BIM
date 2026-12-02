@@ -1,18 +1,3 @@
-"""
-Audit แบบละเอียดของวิทยาเขตจำลอง (chamchuri_02 / chamchuri_03) ทุกชั้นของ pipeline:
-  A  ไฟล์ต้นฉบับ / provenance
-  B  Excel ที่สร้าง (ระดับแถว ไม่ใช่แค่ภาพรวม)
-  C  JSON ที่ ingest
-  D  Graph ใน Neo4j (เทียบกับ chamchuri_01 และ Excel)
-  E  สิ่งที่ agent เห็น (LIVE VALUES)
-  F  ตัวเลขที่อ้างในเอกสาร
-
-อ่านอย่างเดียว — ไม่แก้ไฟล์หรือ graph ใดๆ
-Output: Data/SyntheticCampus/audit/audit_report.xlsx + audit_report.md
-
-  python synthetic/audit_synthetic.py
-"""
-
 import hashlib
 import json
 import re
@@ -28,7 +13,8 @@ import pandas as pd
 
 SRC_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SRC_DIR))
-from json_to_graph_consolidated import _get_neo4j_driver  # noqa: E402
+sys.path.insert(0, str(SRC_DIR / "src"))
+from bim_rag.ingest.graph_consolidated import _get_neo4j_driver  # noqa: E402
 
 ROOT = SRC_DIR / "Data" / "SyntheticCampus"
 REAL_JSON = SRC_DIR / "Data" / "Chamchuri" / "debug_json" / "unified_data.json"
@@ -76,7 +62,6 @@ def excel_ac(el):
     return (el.get("properties", {}).get("Fused_ExcelData") or {})
 
 
-# ---------------------------------------------------------------------------
 def main():
     driver = _get_neo4j_driver()
     S = driver.session()
@@ -102,7 +87,7 @@ def main():
         mp = pd.read_excel(d / "id_mapping.xlsx", dtype=str).fillna("")
         kept = mp[mp.get("kept_after_floor_cut", pd.Series(["True"] * len(mp))).astype(str) != "False"]
 
-        # ------------------------------------------------------------ A provenance
+        # A provenance
         rec("A1", "Provenance", ws, "SHA256 ของ Excel ต้นฉบับตรงกับ log", ok(sha(src_path) == log["source_excel"]["sha256"]))
         rec("A2", "Provenance", ws, "SHA256 ของ IFC ต้นฉบับตรงกับ log", ok(sha(IFC) == log["source_ifc"]["sha256"]))
         rec("A3", "Provenance", ws, "SHA256 ของ Excel ที่สร้างตรงกับ log (ไม่ถูกแก้หลังสร้าง)",
@@ -118,7 +103,7 @@ def main():
             same = all(again[k].equals(syn_x[k]) for k in syn_x)
         rec("A5", "Provenance", ws, "รันซ้ำด้วย seed เดิม → ข้อมูลเหมือนเดิมทุกเซลล์", ok(same))
 
-        # ------------------------------------------------------------ B Excel
+        # B Excel
         rec("B1", "Excel", ws, "ชีตครบและลำดับชีตเหมือนต้นฉบับ", ok(list(src_x) == list(syn_x)))
         for sh in src_x:
             rec("B2", "Excel", ws, f"[{sh}] หัวคอลัมน์เหมือนต้นฉบับ", ok(list(src_x[sh].columns) == list(syn_x[sh].columns)))
@@ -127,7 +112,7 @@ def main():
                 seq = syn_x[sh]["ลำดับ"].tolist()
                 rec("B3", "Excel", ws, f"[{sh}] คอลัมน์ลำดับเรียง 1..n ต่อเนื่อง", ok(seq == [str(i) for i in range(1, len(seq) + 1)]))
 
-        # row-level: every kept unit's non-moved columns identical to its source row
+        # every kept unit: columns that did not move match the source row
         allsrc = pd.concat([src_x[s].assign(_sheet=s) for s in AC_SHEETS])
         allsyn = pd.concat([syn_x[s].assign(_sheet=s) for s in AC_SHEETS])
         sidx = allsrc.set_index("รหัสแอร์")
@@ -237,12 +222,12 @@ def main():
                 if sh not in AC_SHEETS:
                     rec("B18", "Excel", ws, f"[{sh}] เหมือนต้นฉบับทุกเซลล์", ok(src_x[sh].reset_index(drop=True).equals(syn_x[sh].reset_index(drop=True))))
 
-        # ------------------------------------------------------------ C JSON
+        # C JSON
         js = load_json(d / "debug_json" / "unified_data.json")
         ifc_ids = {e["global_id"] for e in js if e["metadata"]["ifc_type"] != "ExcelDataOnly"}
         cut_storeys = {n for n in elev if floor_num(n) and maxf and floor_num(n) > maxf}
         cut_gids = {s.GlobalId for s in model.by_type("IfcBuildingStorey") if s.Name in cut_storeys}
-        from json_to_graph_consolidated import ifc_parent_storey
+        from bim_rag.ingest.graph_consolidated import ifc_parent_storey
 
         def on_cut_floor(e):
             if e["global_id"] in cut_gids:
@@ -272,7 +257,7 @@ def main():
         gids = [e["global_id"] for e in js]
         rec("C6", "JSON", ws, "global_id ไม่ซ้ำ", ok(len(gids) == len(set(gids))))
 
-        # ------------------------------------------------------------ D Graph
+        # D Graph
         tc = {r["t"]: r["c"] for r in q("MATCH (n {workspace_id:$w}) RETURN n.ifc_type AS t, count(*) AS c", w=ws)}
         tc1 = {r["t"]: r["c"] for r in q("MATCH (n {workspace_id:'chamchuri_01'}) RETURN n.ifc_type AS t, count(*) AS c")}
         jc = Counter(e["metadata"]["ifc_type"] for e in js)
@@ -350,9 +335,9 @@ def main():
             sp = q("MATCH (f:BuildingStorey {workspace_id:$w}) RETURN keys(f) AS k LIMIT 1", w=ws)
             rec("D17", "Graph", ws, "storey node เก็บค่าความสูง (elevation) ไว้หรือไม่", "INFO", sp)
 
-        # ------------------------------------------------------------ E agent view
+        # E agent view
         try:
-            from model.HybridAgent import _get_live_values
+            from bim_rag.agents.hybrid_agent import _get_live_values
             lv = _get_live_values(ws)
             cut_mentions = re.findall(r"(?<![\d.])(1[3-9]|20)(?![\d])", lv) if maxf else []
             thai = re.findall(r"ชั้น\s*(1[3-9]|20)(?!\d)", lv)
@@ -363,7 +348,7 @@ def main():
         except Exception as ex:  # noqa: BLE001
             rec("E1", "Agent", ws, "อ่าน LIVE VALUES", "WARN", ex)
 
-    # ------------------------------------------------------------ cross-workspace
+    # cross-workspace
     wss = [r["w"] for r in q("MATCH (n) WHERE n.workspace_id IS NOT NULL RETURN DISTINCT n.workspace_id AS w")]
     rec("D18", "Graph", "ALL", "workspace ใน Neo4j มีเฉพาะที่คาดไว้", ok(set(wss) == {"chamchuri_01", "chamchuri_01_v1", "chamchuri_02", "chamchuri_03"}), wss)
     n01 = q("MATCH (n {workspace_id:'chamchuri_01'}) RETURN count(n) AS c")[0]["c"]
@@ -375,7 +360,7 @@ def main():
     S.close()
     driver.close()
 
-    # ------------------------------------------------------------ output
+    # output
     out = ROOT / "audit"
     out.mkdir(exist_ok=True)
     df = pd.DataFrame(results)

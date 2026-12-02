@@ -1,8 +1,3 @@
-"""Classify FN (false-negative) cases from graph_cache_test.py eval runs into why they
-failed, since each cause needs a different fix: A = grading is too strict (system is
-fine), B = answer step wrongly refused despite having the data, C = Cypher itself
-didn't fetch the right data. Read-only against the .xlsx eval reports.
-"""
 import re
 import sys
 from collections import defaultdict

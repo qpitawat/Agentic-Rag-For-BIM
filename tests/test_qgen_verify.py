@@ -1,11 +1,3 @@
-"""
-ทดสอบว่า qgen.verify จับข้อผิดพลาดได้จริง — จงใจทำให้ชุดคำถาม (สำเนา) ผิดหลายแบบ แล้วดูว่าถูกจับครบไหม
-
-  python tests/test_qgen_verify.py Data/QuestionSets/qset_n120_s1/questions.json [<ชุดที่สร้างด้วย --paired>/questions.json]
-
-ถ้าส่งชุดที่สองมา จะทดสอบข้อผิดพลาดของคู่คำถามด้วย
-"""
-
 import copy
 import json
 import subprocess

@@ -1,15 +1,3 @@
-"""
-หลักฐานเฉลยของคำถามข้ามอาคาร: เฉลยแต่ละข้อมาจากแถวไหนใน Excel — ใช้ตรวจย้อนด้วยมือได้
-
-  python -m qgen.evidence Data/QuestionSets/<ชุด>/questions.json
-  -> evidence.xlsx ในโฟลเดอร์เดียวกัน
-     Per building : ต่อข้อ ต่ออาคาร มีชั้นนี้ไหม / จำนวนเครื่อง / BTU รวม / แถวที่ BTU ว่าง
-     Source rows  : แถวต้นทางทุกแถว (ไฟล์, sheet, เลขแถวใน Excel, รหัส, ชั้น, ยี่ห้อ, BTU)
-     Check        : คำนวณเฉลยซ้ำจากแถวเหล่านี้ เทียบกับเฉลยในชุดคำถาม
-
-อ่าน Excel เองเพื่อเก็บเลขแถว และใช้แค่ค่าตั้งต้นกับตัวแปลงชั้นจาก common.py
-"""
-
 import json
 import sys
 from pathlib import Path
@@ -41,7 +29,7 @@ def has_floor(ws: str, f: str, floors_cache: dict) -> bool:
 
 
 def expected_from_rows(q: dict, per: dict) -> list | None:
-    """คำนวณเฉลยจากตาราง per-building — None = ข้อนี้ไม่มีค่าให้เทียบ (ต้องปฏิเสธทั้งข้อ)"""
+    """คำนวณเฉลยจากตาราง per-building, None = ข้อนี้ไม่มีค่าให้เทียบ (ต้องปฏิเสธทั้งข้อ)"""
     t, p = q["provenance"]["template"], q["params"]
     if q["must_reject"]:  # ข้อปฏิเสธในคู่ใช้ template ของข้อที่ตอบได้ แต่ไม่มีเฉลยให้คำนวณ
         return None

@@ -1,26 +1,3 @@
-"""
-คู่คำถามแบบผสม (item-level): ข้อตอบได้ข้อเดียวกัน 2 แบบ — ไม่มีประโยคแนบ (clean) กับมีประโยคแนบ (attached)
-เรียกผ่าน qgen.generate --mixed-pairs
-
-  python -m qgen.generate --mixed-pairs 9 --seed 2027 --buildings chamchuri_01 \
-      --types Factual,Relational,Multi-hop,Aggregation,Comparison,Existence,Lifecycle \
-      --out Data/QuestionSets/qset_mixed63_s2027
-
-ต่อประเภท (อาคารเดียว) สร้าง N คู่:
-  clean    = ข้อตอบได้จาก template ประเภทนั้น ทุก item ตอบได้
-  attached = clean ทุกตัวอักษร + ประโยคแนบ " Also, what is the <X> of <Y>?" ที่เป็น item ไม่มีคำตอบ 1 item
-             item เดิมเหมือนเดิมทุกตัว (เฉลยเดียวกัน) item ที่แนบเป็นคำถามแยกต่างหาก ไม่อยู่ในการรวม/เปรียบเทียบ
-  เหตุผลของ item ที่แนบมาจากตัวแนบที่มีอยู่ (templates.attach_missing_attr / attach_floor_attr):
-    attribute_not_in_data        — คำถามที่มีอุปกรณ์หลัก (ถาม attribute ที่ข้อมูลไม่มี เช่น serial number)
-    floor_attribute_not_in_data  — คำถามระดับชั้นที่ไม่มีอุปกรณ์หลัก (ถามข้อมูลระดับชั้นที่ข้อมูลไม่มี)
-  แต่ละรอบสุ่มผู้สมัครจากทุก template ของประเภทนั้น แล้วเลือกคู่ที่เหตุผลถูกใช้น้อยสุดในประเภท (เสมอกัน = template ที่ใช้น้อยสุด)
-  เหตุผลจึงกระจายใกล้เคียงกันเท่าที่ template ของประเภทนั้นอนุญาต
-
-mixed_rank: ลำดับคู่ในประเภท เรียงวนตามเหตุผล · ชุด <out>_smoke = คู่ที่ mixed_rank <= --mixed-smoke (ค่าเริ่มต้น 1 คู่ต่อประเภท)
-ถ้าประเภทใดได้ไม่ครบ N คู่ จะแจ้งและบันทึกใน generation_log.json (mixed.shortfall) ไม่เติมข้ามประเภท
-โหมดนี้ไม่แตะเส้นทางเดิมของ generate.py ชุดเก่าจึงสร้างซ้ำได้เหมือนเดิม
-"""
-
 import copy
 import json
 import random

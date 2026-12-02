@@ -1,27 +1,3 @@
-"""
-bench_schema_exec.py
-====================
-Isolate the GRAPH's traversal cost from the LLM.
-
-The existing test_graph.py measures total = llm_time + exec_time, where ~98% is
-LLM Cypher generation. That cannot answer "which schema traverses faster" because
-the schema's execution cost (0.05-0.3s) is dwarfed by the 6-9s LLM step.
-
-This script removes the LLM entirely. For each query it runs a HAND-WRITTEN Cypher
-pair (one per schema) and measures:
-  - dbHits  : total database accesses from PROFILE  -> the real, deterministic
-              traversal-cost metric (independent of network jitter)
-  - exec_ms : median wall-clock over N runs (after a warmup) -> practical latency
-  - rows    : result size (sanity check against ground truth)
-
-It also runs a SCHEMA HEALTH CHECK that decides whether the decomposed design is
-even *capable* of its intended advantage (see check_property_dedup).
-
-Run against each schema's Neo4j instance separately:
-    python bench_schema_exec.py --type consolidated
-    python bench_schema_exec.py --type decomposed
-"""
-
 import argparse
 import datetime
 import os

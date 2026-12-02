@@ -1,28 +1,9 @@
-"""
-คลังคำถามสำหรับ sweep สัดส่วนข้อที่ไม่มีคำตอบ (เฟส 4 ของงานรายงาน 2) — เรียกผ่าน qgen.generate --sweep-pool
-
-  python -m qgen.generate --sweep-pool 18,15 --sweep-shares 0.10,0.25,0.50,0.75 --sweep-size 20 --seed 41 \
-      --buildings chamchuri_01 --types Factual,Relational,Multi-hop,Aggregation,Comparison,Existence,Lifecycle \
-      --out Data/QuestionSets/qset_pool231_s41
-
-ต่อประเภท (อาคารเดียว): ข้อตอบได้ A ข้อ (ทุก item ตอบได้ ไม่มีข้อแนบท้าย) + ข้อปฏิเสธทั้งข้อ R ข้อ ซึ่งทุกข้อเป็นคู่แบบ MuSiQue
-ของข้อตอบได้ในคลัง (ทำคู่ด้วย CONTRAST เดิม) ข้อตอบได้ที่เหลือ A − R ข้อไม่มีคู่
-
-ชุดย่อยของสัดส่วน s ขนาด m ต่อประเภท: ข้อปฏิเสธ round(s·m) ข้อแรก + ข้อตอบได้ m − round(s·m) ข้อแรก ตามลำดับ (sweep_rank)
-  ข้อตอบได้: ลำดับ 1..R คือข้อที่มีคู่ (ตามลำดับคู่) แล้วจึงข้อไม่มีคู่ -> ชุดสัดส่วนสูงเป็นส่วนย่อยของชุดสัดส่วนต่ำ
-  ข้อปฏิเสธ: ลำดับตามคู่ -> ชุดสัดส่วนต่ำเป็นส่วนย่อยของชุดสัดส่วนสูง และข้อปฏิเสธในชุดมีคู่อยู่ในชุดเดียวกันมากที่สุดเท่าที่ทำได้
-  ลำดับคู่เรียงแบบวนตามเหตุผล (round robin) เพื่อให้ชุดเล็กมีเหตุผลหลากหลาย
-
-การกระจายเหตุผล: ตอนทำคู่ ลองทุกวิธีของ template นั้น แล้วเลือกวิธีที่เหตุผลถูกใช้น้อยที่สุดในประเภทนั้น (ใกล้เคียงกันเท่าที่ template รองรับ)
-ไม่เติมข้ามประเภทหรือข้ามอาคาร ถ้าไม่พอจะแจ้งและบันทึกใน generation_log.json (sweep.shortfall) แล้วจบด้วย exit code 2
-โหมดนี้ไม่แตะเส้นทางเดิมของ generate.py ชุดเก่าจึงสร้างซ้ำได้เหมือนเดิม
-"""
-
 import json
 import random
 import sys
 from collections import Counter, defaultdict
 from datetime import datetime
+from pathlib import Path
 
 from bim_rag.config import QUESTION_SETS_DIR
 

@@ -1,15 +1,3 @@
-"""
-โปรไฟล์ข้อมูลและโครงสร้าง graph ต่ออาคาร (Action item ประชุม 6 ต.ค. ข้อ 2) — อ่านอย่างเดียว ไม่แก้ Neo4j
-
-  python -m qgen.data_profile                      # ทุกอาคาร -> Results/data_profile_<date>.xlsx/.json
-  python -m qgen.data_profile --no-neo4j           # เฉพาะส่วนที่คำนวณจาก JSON
-
-1) โครงสร้าง graph (Neo4j): จำนวน node/edge ตามชนิด, degree, ความเป็น tree (edge = node − 1 และทุก node มี parent ≤ 1)
-2) อุปกรณ์ที่มีข้อมูล (แถว Excel ที่ผูกเข้า graph) ต่อหมวด + ความครบของแต่ละ field
-3) สัดส่วน "ไม่มีคำตอบตามธรรมชาติ" (วิธีย้อนกลับของ Prof. Fortes): สุ่ม (อุปกรณ์ × attribute ที่ถามได้) แบบสม่ำเสมอ
-   แล้วนับว่ากี่ % ไม่มีค่าในข้อมูล — แยกจากคำตอบ "ไม่มี/0" (ชั้น × ชนิดอุปกรณ์ที่ว่าง) ซึ่งเป็นคำตอบจริง ไม่ใช่ข้อมูลหาย (Prof. Ichikawa)
-"""
-
 import argparse
 import json
 import os

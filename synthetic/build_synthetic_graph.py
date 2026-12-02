@@ -1,21 +1,3 @@
-"""
-นำอาคารจำลองที่สร้างจาก make_synthetic_building.py เข้า Neo4j (graph เท่านั้น — ยังไม่สร้าง vector)
-
-ขั้นตอน:
-  1. ifc_to_json: IFC ต้นฉบับ (ไม่แก้ไข) + Excel ของอาคารจำลอง → JSON
-  2. (ถ้า generation_log มี max_floor) กรอง IFC element ที่อยู่ใน storey ที่ถูกตัดออก
-     ('ระดับพื้นชั้น 13'..'ระดับพื้นชั้น 20') พร้อม storey เหล่านั้นเอง
-  3. json_to_graph_consolidated → workspace ใหม่ โดยตั้งชื่อ Building ของอาคารจำลอง
-  4. ตรวจผลใน Neo4j เทียบกับ Excel + ยืนยันว่า workspace อื่น (chamchuri_01) ไม่ถูกแตะ
-
-Output (ใน Data/SyntheticCampus/<workspace>/):
-  debug_json/unified_data.json   JSON ที่ ingest จริง
-  ingest_report.json             จำนวน element ที่กรอง, ผลตรวจใน Neo4j, node count ของ workspace อื่นก่อน/หลัง
-
-ตัวอย่าง:
-  python synthetic/build_synthetic_graph.py --workspace chamchuri_02 --building-name "Synthetic Chamchuri 02"
-"""
-
 import argparse
 import json
 import re
@@ -28,10 +10,10 @@ import pandas as pd
 from collections import Counter
 
 SRC_DIR = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(SRC_DIR))
+sys.path.insert(0, str(SRC_DIR / "src"))
 
-import ifc_to_json  # noqa: E402
-import json_to_graph_consolidated  # noqa: E402
+from bim_rag.ingest import ifc_to_json  # noqa: E402
+from bim_rag.ingest import graph_consolidated  # noqa: E402
 
 DEFAULT_OUT_ROOT = SRC_DIR / "Data" / "SyntheticCampus"
 THAI_FLOOR_RE = re.compile(r"^ระดับพื้นชั้น\s*(\d+)$")
@@ -66,7 +48,7 @@ def main():
               "started_at": datetime.now().isoformat(timespec="seconds"), "max_floor": max_floor}
     t0 = time.monotonic()
     others = [w.strip() for w in args.other_workspaces.split(",") if w.strip()]
-    driver = json_to_graph_consolidated._get_neo4j_driver()
+    driver = graph_consolidated._get_neo4j_driver()
 
     if args.dry_run:
         preview = out_dir / "debug_json" / "unified_data.preview.json"
@@ -109,8 +91,8 @@ def z_of(entity):
 
 
 def storey_of(e):
-    """ชื่อ storey ของ IFC element — ตรงๆ หรือผ่าน "ตัวแม่" ใน IFC (ใช้ฟังก์ชันเดียวกับตอนสร้าง graph)"""
-    st = json_to_graph_consolidated.ifc_parent_storey(e)
+    """ชื่อ storey ของ IFC element, ตรงๆ หรือผ่าน "ตัวแม่" ใน IFC (ใช้ฟังก์ชันเดียวกับตอนสร้าง graph)"""
+    st = graph_consolidated.ifc_parent_storey(e)
     return st.Name if st is not None else None
 
 
@@ -123,11 +105,6 @@ def cut_band(model, max_floor):
 
 
 def cut_floors(elements, ifc_path, max_floor):
-    """ตัดชั้น > max_floor ออกจาก JSON:
-      (a) element ที่ CONTAINED_IN storey ที่ถูกตัด (+ storey เอง)
-      (b) IFC element ที่ไม่ผูก storey ตรงๆ แต่ "ตัวแม่" ใน IFC อยู่ใน storey ที่ถูกตัด (storey_of)
-    ตำแหน่ง Z ใช้ตรวจไขว้ในรายงานเท่านั้น ไม่ได้ใช้ตัดสิน (บางชนิด เช่น IfcCurtainWall/IfcColumn มี Z = 0 จาก Revit)
-    คืน (kept, exclude_storey_names, stats)"""
     if not max_floor:
         return elements, frozenset(), {}
     import ifcopenshell
@@ -166,11 +143,11 @@ def cut_floors(elements, ifc_path, max_floor):
 
 def ingest(args, out_dir, log, ifc_path, excel_path, json_path, max_floor, report, driver, others) -> frozenset:
 
-    # 1) IFC + Excel -> JSON
+    # IFC + Excel -> JSON
     elements = ifc_to_json.run(ifc_path, [excel_path], str(json_path))
     report["elements_from_ifc_to_json"] = len(elements)
 
-    # 2) กรองชั้นที่ถูกตัด (ตาม storey + ตามตำแหน่ง Z สำหรับ element ที่ไม่ผูก storey)
+    # drop the cut floors (by storey, and by Z for elements with no storey)
     exclude = frozenset()
     if max_floor:
         kept, exclude, stats = cut_floors(elements, ifc_path, max_floor)
@@ -181,15 +158,15 @@ def ingest(args, out_dir, log, ifc_path, excel_path, json_path, max_floor, repor
             json.dump(elements, f, ensure_ascii=False, indent=2)
     report["elements_ingested"] = len(elements)
 
-    # 3) ingest (+ นับ node ของ workspace อื่นก่อน/หลัง)
+    # ingest (and count other workspaces' nodes before/after)
     report["other_workspaces_node_count_before"] = node_counts(driver, others)
-    json_to_graph_consolidated.run(str(json_path), args.workspace, ifc_path, args.building_name, exclude)
+    graph_consolidated.run(str(json_path), args.workspace, ifc_path, args.building_name, exclude)
     report["other_workspaces_node_count_after"] = node_counts(driver, others)
     return exclude
 
 
 def verify(args, excel_path, exclude, report, driver, ifc_path=None, max_floor=None) -> None:
-    """4) ตรวจใน Neo4j เทียบกับ Excel"""
+    """Check Neo4j against Excel."""
     xl = pd.read_excel(excel_path, sheet_name=None, dtype=str)
     ac = pd.concat([xl["AC_Split"], xl["AC_VRV"]]).dropna(subset=["รหัสแอร์"])
     expected_by_floor = ac.groupby(ac["ชั้น"].str.strip())["รหัสแอร์"].nunique().to_dict()
@@ -206,8 +183,8 @@ def verify(args, excel_path, exclude, report, driver, ifc_path=None, max_floor=N
         st = s.run("MATCH (:Building {workspace_id: $w})-[:HAS_STOREY]->(f) RETURN collect(f.name) AS n", w=w).single()["n"]
         leaked = [n for n in st if n in exclude]
         checks.append({"check": "ไม่มี storey ที่ถูกตัดหลงเหลือใน graph", "ok": not leaked, "storey_count": len(st), "leaked": leaked})
-        # นับรหัสที่ไม่ซ้ำ — ifc_to_json index แถว Excel ด้วยหลายคอลัมน์ key จึงมีบางแถวกลายเป็น node ซ้ำ
-        # 2–3 ตัว (เป็นพฤติกรรมเดิมของ pipeline, chamchuri_01 ก็เป็นเหมือนกัน)
+        # count unique codes: ifc_to_json indexes Excel rows by several key columns, so a few rows
+        # become 2-3 nodes (same in chamchuri_01)
         roles = {r["role"]: r["n"] for r in s.run(
             "MATCH (a:Asset {workspace_id: $w}) WHERE a.Fused_ExcelData_ac_id IS NOT NULL "
             "RETURN a.Fused_ExcelData_hvac_unit_role AS role, count(DISTINCT a.Fused_ExcelData_ac_id) AS n", w=w)}

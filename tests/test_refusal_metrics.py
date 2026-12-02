@@ -1,18 +1,12 @@
-"""
-ทดสอบ eval_common.answer_metrics ด้วยผลที่นับด้วยมือไว้แล้ว ไม่ใช้ LLM, Neo4j หรือ API
-
-  python tests/test_refusal_metrics.py
-"""
-
 import math
 import sys
 from pathlib import Path
 
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from eval_common import answer_metrics  # noqa: E402
+from bim_rag.evaluation.grading import answer_metrics  # noqa: E402
 
 
 def row(qid, reject, tp=0, tn=0, wrong=0, extra=0, fab=0, fn=0, pair=None, answer="x"):

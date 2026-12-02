@@ -1,0 +1,134 @@
+import os
+import time
+
+from dotenv import load_dotenv
+from langchain_community.vectorstores import FAISS
+from langchain_google_genai import GoogleGenerativeAIEmbeddings
+
+load_dotenv()
+
+
+from bim_rag.agents.vector_agent import vector_agent_node  # noqa: E402
+from bim_rag.agents.graph_agent import graph_agent_node  # noqa: E402
+
+DEFAULT_TOP_K = 50
+
+# signal (a): the default
+_REFUSAL_PHRASES = ["i don't know", "none", "not found", "no data"]
+
+# signal (b): off by default. The threshold is a guess, not tuned; sweep it before use.
+ENABLE_SIMILARITY_SIGNAL = False
+TOP_CHUNK_DISTANCE_THRESHOLD = 1.0  # FAISS L2 distance; above this = "not confident"
+
+EMBEDDING_MODEL_NAME = "models/gemini-embedding-2"  # same as VectorAgent
+_embedding = GoogleGenerativeAIEmbeddings(model=EMBEDDING_MODEL_NAME, google_api_key=os.getenv("Gemini_key"))
+_vectorstore_cache: dict = {}
+
+
+def _is_refusal(answer: str) -> bool:
+    answer_lower = (answer or "").lower()
+    return any(phrase in answer_lower for phrase in _REFUSAL_PHRASES)
+
+
+def _get_vectorstore(vector_path: str):
+    if vector_path not in _vectorstore_cache:
+        _vectorstore_cache[vector_path] = FAISS.load_local(
+            vector_path, _embedding, allow_dangerous_deserialization=True
+        )
+    return _vectorstore_cache[vector_path]
+
+
+def _get_top_chunk_distance(vector_path: str, query: str, k: int) -> float | None:
+    vdb = _get_vectorstore(vector_path)
+    results = vdb.similarity_search_with_score(query, k=k)
+    if not results:
+        return None
+    return float(results[0][1])
+
+
+def _empty_usage_stage() -> dict:
+    return {"prompt_tokens": 0, "cached_tokens": 0, "candidates_tokens": 0, "thoughts_tokens": 0, "total_tokens": 0}
+
+
+def _merge_usage(a: dict | None, b: dict | None) -> dict:
+    a = a or {}
+    b = b or {}
+    merged = {"embedding": {"prompt_tokens": 0}, "cypher": _empty_usage_stage(), "answer": _empty_usage_stage()}
+    merged["embedding"]["prompt_tokens"] = (
+        a.get("embedding", {}).get("prompt_tokens", 0) + b.get("embedding", {}).get("prompt_tokens", 0)
+    )
+    for stage in ("cypher", "answer"):
+        a_stage = a.get(stage, {})
+        b_stage = b.get(stage, {})
+        for k in merged[stage]:
+            merged[stage][k] = (a_stage.get(k, 0) or 0) + (b_stage.get(k, 0) or 0)
+    return merged
+
+
+def _merge_timing(a: dict | None, b: dict | None) -> dict:
+    a = a or {}
+    b = b or {}
+    return {
+        "retrieval_s": (a.get("retrieval_s", 0.0) or 0.0) + (b.get("retrieval_s", 0.0) or 0.0),
+        "graph_s": (a.get("graph_s", 0.0) or 0.0) + (b.get("graph_s", 0.0) or 0.0),
+        "synthesis_s": (a.get("synthesis_s", 0.0) or 0.0) + (b.get("synthesis_s", 0.0) or 0.0),
+        "total_s": 0.0,  # the caller sets the real wall-clock time
+    }
+
+
+def graph_fallback_router_node(state: dict) -> dict:
+    log = state.get("log", [])
+    start_total = time.monotonic()
+
+    vec_state = dict(state)
+    vec_state["top_k"] = state.get("top_k", DEFAULT_TOP_K)
+    vec_state["log"] = []
+    vec_result = vector_agent_node(vec_state)
+    log.extend(vec_result.get("log", []))
+
+    not_confident_reasons = []
+    if _is_refusal(vec_result.get("final_answer", "")):
+        not_confident_reasons.append("refusal")
+
+    if ENABLE_SIMILARITY_SIGNAL:
+        try:
+            top_distance = _get_top_chunk_distance(
+                state.get("vector_path", ""), state.get("query", ""), vec_state["top_k"]
+            )
+            if top_distance is not None and top_distance > TOP_CHUNK_DISTANCE_THRESHOLD:
+                not_confident_reasons.append(f"low_similarity(distance={top_distance:.3f})")
+        except Exception as e:
+            log.append(f"Router: similarity signal failed, ignoring signal (b) for this query: {e}")
+
+    if not not_confident_reasons:
+        log.append("Router: escalated=False, answered_by=vector")
+        result = dict(vec_result)
+        timing = dict(vec_result.get("timing") or {})
+        timing["total_s"] = time.monotonic() - start_total
+        result["timing"] = timing
+        result["log"] = log
+        return result
+
+    log.append(f"Router: not confident ({', '.join(not_confident_reasons)}), escalating to graph")
+
+    graph_state = dict(state)
+    graph_state["log"] = []
+    graph_result = graph_agent_node(graph_state)
+    log.extend(graph_result.get("log", []))
+    log.append("Router: escalated=True, answered_by=graph")
+
+    combined_usage = _merge_usage(vec_result.get("usage"), graph_result.get("usage"))
+    combined_timing = _merge_timing(vec_result.get("timing"), graph_result.get("timing"))
+    combined_timing["total_s"] = time.monotonic() - start_total
+    total_tokens = (vec_result.get("total_tokens", 0) or 0) + (graph_result.get("total_tokens", 0) or 0)
+
+    return {
+        "final_answer": graph_result.get("final_answer", ""),
+        "vector_result": vec_result.get("vector_result", ""),
+        "graph_result": graph_result.get("graph_result", ""),
+        "cypher_query": graph_result.get("cypher_query", ""),
+        "usage": combined_usage,
+        "timing": combined_timing,
+        "total_tokens": total_tokens,
+        "log": log,
+    }

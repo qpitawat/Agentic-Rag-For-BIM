@@ -1,13 +1,3 @@
-"""Experiment C: keyword / LLM router over {vector k=50, hybrid k=50} with a variant hybrid copy.
-
-Uses router/router_test.py's run_strategy unchanged (routers, k=50, routing-token accounting),
-with model.HybridAgent swapped for variants/<cond>/HybridAgent.py. router_test grades with the
-substring grader, so every row is regraded with eval_common.check_answer_llm (the grader used for
-experiments A/B); the substring result is kept in "<X> (substring)" columns.
-"always-hybrid" is not rerun here: it is the same hybrid_agent_node at k=50 as experiment A.
-
-  python experiments/cypher_fix_ablation_20261113/run_router.py --cond after --strategy keyword-routed --run 1
-"""
 import argparse
 import json
 import sys
@@ -15,7 +5,7 @@ from pathlib import Path
 
 EXP = Path(__file__).resolve().parent
 SRC = EXP.parents[1]
-sys.path.insert(0, str(SRC))
+sys.path.insert(0, str(SRC / "src"))
 sys.path.insert(0, str(EXP))
 
 
@@ -29,8 +19,8 @@ def main():
     from run_condition import load_variant
     load_variant(a.cond)
     import pandas as pd
-    from router import router_test as rt
-    from eval_common import check_answer_llm
+    from bim_rag.evaluation import router_eval as rt
+    from bim_rag.evaluation.grading import check_answer_llm
 
     cases = rt.load_ground_truth(rt.GROUND_TRUTH_FILE)
     rows = rt.run_strategy(a.strategy, cases, a.run)

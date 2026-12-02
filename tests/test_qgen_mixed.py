@@ -1,15 +1,3 @@
-"""
-ทดสอบโหมด --mixed-pairs ของ qgen ไม่ใช้ LLM หรือ Neo4j
-
-  python tests/test_qgen_mixed.py Data/QuestionSets/qset_mixed63_s2027/questions.json [--regression]
-
-1) คุณสมบัติของคู่ในชุดจริง: ทุกข้อมีคู่ 1 คู่, clean ตอบได้ทุก item, attached = clean + " Also, ..." + item ไม่มีคำตอบ 1 item,
-   item เดิมเหมือนกัน, ไม่มีข้อปฏิเสธทั้งข้อ, ชุด _smoke มาจากชุดเต็มและมีคู่ครบ
-2) verify จับคู่ที่จงใจทำให้ผิดได้ (ใช้ run_verify จาก test_qgen_verify)
-3) --regression: สร้างชุดเก่า 2 ชุด (qset_pool231_s2026 จาก --sweep-pool และ qset_single_n210_s31 จาก --nested-shares ซึ่งผ่าน
-   attach_any) ใหม่ด้วยโค้ดปัจจุบัน แล้วเทียบ questions.json กับไฟล์ที่เก็บไว้ทุก byte — ยืนยันว่าค่าเริ่มต้นไม่เปลี่ยน
-"""
-
 import copy
 import filecmp
 import json

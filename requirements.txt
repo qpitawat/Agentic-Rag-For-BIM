@@ -1,20 +1,17 @@
---extra-index-url https://download.pytorch.org/whl/cu128
-torch
-torchvision
-torchaudio
-langchain-core
-langchain-community
-langchain-google-genai
-langchain-neo4j
-langchain-huggingface
-langgraph
-faiss-cpu
-sentence-transformers
-neo4j
-ifcopenshell
-pandas
-openpyxl
-pydantic
-python-dotenv
-mlflow
-tenacity
+# Versions used for the runs in the report (Python 3.12.7)
+faiss-cpu==1.13.2
+google-genai==1.75.0
+ifcopenshell==0.8.5
+langchain-community==0.4.1
+langchain-core==1.4.0
+langchain-google-genai==4.2.2
+langchain-neo4j==0.9.0
+matplotlib==3.10.9
+mlflow==3.12.0
+neo4j==6.2.0
+numpy==2.4.6
+openpyxl==3.1.5
+pandas==2.3.3
+pydantic==2.13.4
+python-dotenv==1.2.2
+tenacity==9.1.4

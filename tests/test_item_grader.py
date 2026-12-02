@@ -1,16 +1,3 @@
-"""
-ทดสอบ item-level grader กับคำตอบที่รู้ผลที่ถูกต้องล่วงหน้า (ไม่ต้องรัน agent / Neo4j)
-
-สร้างคำตอบจากชุดคำถามจริง 4 แบบ แล้วเทียบผลของ LLM กับผลที่ควรได้ทีละ item:
-  perfect  ตอบค่าถูกทุก item + บอกว่าไม่มีข้อมูลสำหรับ item ที่ต้องปฏิเสธ   → TP / TN
-  wrong    ตอบค่าผิดทุก item + แต่งค่าให้ item ที่ต้องปฏิเสธ              → FP (รายการ: FN + FP ส่วนเกิน)
-  idk      "I don't know."                                                → FN / TN
-  extra    (เฉพาะคำถามแบบรายการ) ตอบถูกครบ + ใส่ค่าที่ไม่อยู่ในเฉลย 2 ตัว  → TP + FP 2
-
-  python tests/test_item_grader.py Data/QuestionSets/qset_n120_s1/questions.json [n_questions]
-  python tests/test_item_grader.py --rules     # กฎของข้อที่ไม่มีคำตอบ: ประโยคเดียวกันต้องได้ผลเดียวกันทุกคำถาม
-"""
-
 import json
 import random
 import re
@@ -24,9 +11,9 @@ import pandas as pd
 from dotenv import load_dotenv
 
 SRC = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(SRC))
+sys.path.insert(0, str(SRC / "src"))
 load_dotenv(SRC / ".env")
-from eval_common import check_items_llm  # noqa: E402
+from bim_rag.evaluation.grading import check_items_llm  # noqa: E402
 
 rng = random.Random(3)
 BUILDING_NAMES = ["อาคารเฉลิมราชกุมารี 60 พรรษา", "Synthetic Chamchuri 02", "Synthetic Chamchuri 03"]
@@ -94,7 +81,7 @@ def una(aspect, reason):
 
 
 def rule_cases():
-    """(ชื่อกลุ่ม, คำถาม, item, คำตอบ, ผลที่ต้องได้) — กฎอยู่ใน docs/evaluation.md"""
+    """(ชื่อกลุ่ม, คำถาม, item, คำตอบ, ผลที่ต้องได้), กฎอยู่ใน docs/evaluation.md"""
     cases = []
     # ชั้นไม่มีในอาคารหนึ่ง: ประโยคแบบเดียวกันต้องได้ผลเดียวกันทุกชั้นและทุกคู่อาคาร
     for floor, other, count in [("17", "Synthetic Chamchuri 02", 72), ("19", "อาคารเฉลิมราชกุมารี 60 พรรษา", 20),
@@ -183,7 +170,7 @@ def run_rules():
 
 def check_retry():
     """JSON เสียครั้งแรกต้องลองใหม่โดยสั่งเว้น evidence ว่าง ไม่ใช้ API และไม่เขียน cache จริง"""
-    import eval_common as ec
+    from bim_rag.evaluation import grading as ec
 
     class Verdict:
         id, verdict, evidence = "i1", "declined", ""

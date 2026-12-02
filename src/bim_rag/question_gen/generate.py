@@ -1,20 +1,3 @@
-"""
-สร้างชุดคำถามอัตโนมัติ (Action Item #3) — ดูการออกแบบที่ docs/question_set_design.md
-
-  python -m qgen.generate --n 120 --seed 1
-  python -m qgen.generate --n 300 --seed 7 --out Data/QuestionSets/qset_n300_s7
-
-  python -m qgen.generate --n 210 --seed 31 --paired --full-reject-share 0.33 --attached-share 0.15 --types Factual,Relational,...
-  python -m qgen.generate --n 210 --seed 31 --nested-shares 0.10,0.33,0.50 --attached-share 0.15 --types ... --out <ชื่อฐาน>
-
-สัดส่วน: แต่ละประเภทเท่ากัน · คำถามอาคารเดียวกระจายเท่ากันทุกอาคาร
---balanced แบ่งเท่ากันทุกช่อง (ประเภท × อาคาร) ไม่เติมข้ามช่อง · --paired ทำคู่แบบ MuSiQue และเปิด --balanced ให้ด้วย
-ถ้าไม่ระบุสองตัวนี้จะใช้วิธีแบ่งแบบเดิม เพื่อให้ชุดเก่าสร้างซ้ำได้เหมือนเดิมทุก byte
-กันคำถามซ้ำตั้งแต่ตอนสร้าง (template + ค่าที่สุ่ม และข้อความคำถาม) · เฉลยคำนวณจาก Excel ต้นทาง
-ตรวจผลด้วย python -m qgen.verify <out>/questions.json
---mixed-pairs N: คู่ไม่มี/มีประโยคแนบจากข้อเดียวกัน (โหมดแยก ดู qgen/mixed_pairs.py) ไม่ระบุ = ไม่เปลี่ยนพฤติกรรมเดิม
-"""
-
 import argparse
 import hashlib
 import json
@@ -55,7 +38,7 @@ def norm_text(t):
 
 
 def spread(total, weights, order):
-    """แบ่ง total ตามน้ำหนักด้วยวิธีเศษเหลือมากสุด (เศษเท่ากันไล่ตาม order) — ได้จำนวนต่างกันไม่เกิน 1 เมื่อน้ำหนักเท่ากัน"""
+    """แบ่ง total ตามน้ำหนักด้วยวิธีเศษเหลือมากสุด (เศษเท่ากันไล่ตาม order), ได้จำนวนต่างกันไม่เกิน 1 เมื่อน้ำหนักเท่ากัน"""
     tw = sum(weights.values())
     if not tw:
         return {c: 0 for c in weights}
@@ -147,12 +130,12 @@ def main():
                          "ข้อที่ตอบได้ของชุดสัดส่วนสูงเป็นส่วนย่อยของชุดสัดส่วนต่ำ")
     ap.add_argument("--sweep-pool", default=None,
                     help="คลังสำหรับ sweep (อาคารเดียว): 'A,R' = ข้อตอบได้ A และข้อปฏิเสธ R ต่อประเภท ข้อปฏิเสธทุกข้อเป็นคู่ "
-                         "ดู qgen/sweep_pool.py · ใช้กับ --sweep-shares, --sweep-size")
+                         "ดู question_gen/sweep_pool.py · ใช้กับ --sweep-shares, --sweep-size")
     ap.add_argument("--sweep-shares", default=None, help="สัดส่วนข้อปฏิเสธของชุดย่อย (ค่าเริ่มต้น 0.10,0.25,0.50,0.75)")
     ap.add_argument("--sweep-size", type=int, default=20, help="จำนวนข้อต่อประเภทของชุดย่อย (ค่าเริ่มต้น 20)")
     ap.add_argument("--mixed-pairs", type=int, default=None,
                     help="คู่แบบผสม (อาคารเดียว): N คู่ต่อประเภท แต่ละคู่คือข้อตอบได้ข้อเดียวกันแบบไม่มี/มีประโยคแนบ item ไม่มีคำตอบ 1 item "
-                         "ดู qgen/mixed_pairs.py")
+                         "ดู question_gen/mixed_pairs.py")
     ap.add_argument("--mixed-smoke", type=int, default=1, help="ชุด <out>_smoke = คู่ลำดับ 1..k ต่อประเภท (ค่าเริ่มต้น 1)")
     args = ap.parse_args()
     if args.mixed_pairs:  # โหมดแยก ไม่ผ่านเส้นทางเดิม
@@ -177,7 +160,7 @@ def main():
     if legacy:
         full_share, attach_share = args.unanswerable_share or 0.0, args.attach_share or 0.0
     else:
-        # ครึ่งหนึ่งเป็นคำถามที่ต้องปฏิเสธทั้งข้อ อีกครึ่งเป็น item ที่แนบต่อท้ายคำถามปกติ — แล้วเติมให้ถึงเป้าตอนท้าย
+        # ครึ่งหนึ่งเป็นคำถามที่ต้องปฏิเสธทั้งข้อ อีกครึ่งเป็น item ที่แนบต่อท้ายคำถามปกติ, แล้วเติมให้ถึงเป้าตอนท้าย
         full_share, attach_share = args.no_answer_share / 2, 0.0
     if new_shares:
         full_share, attach_share = full_reject, attached_share
@@ -189,7 +172,7 @@ def main():
     out = Path(args.out) if args.out else QUESTION_SETS_DIR / f"qset_n{args.n}_s{args.seed}"
 
     if not balanced:
-        # ช่องคำถาม: ประเภทละเท่ากัน · คำถามอาคารเดียววนอาคาร · ในแต่ละประเภทกำหนดล่วงหน้าว่าข้อไหน "ต้องปฏิเสธทั้งข้อ"
+        # ช่องคำถาม: ประเภทละเท่ากัน, คำถามอาคารเดียววนอาคาร, ในแต่ละประเภทกำหนดล่วงหน้าว่าข้อไหน "ต้องปฏิเสธทั้งข้อ"
         # (สัดส่วนเท่ากันทุกประเภท) และข้อที่มีคำตอบข้อไหนจะแนบ item ที่ต้องปฏิเสธต่อท้าย
         per_type = {t: args.n // len(types) + (1 if i < args.n % len(types) else 0) for i, t in enumerate(types)}
         slots = []
@@ -213,7 +196,7 @@ def main():
                 stats["rejected_by_template_constraint"] += 1
                 continue
             key = (fn.__name__, ws, canon_params(qq["params"]))
-            base_text = norm_text(qq["question"])  # ก่อนแนบ item ที่ต้องปฏิเสธ — กันคำถามเดิมที่แค่ต่อท้ายต่างกัน
+            base_text = norm_text(qq["question"])  # ก่อนแนบ item ที่ต้องปฏิเสธ, กันคำถามเดิมที่แค่ต่อท้ายต่างกัน
             if key in seen_keys or base_text in seen_text:
                 stats["duplicate_prevented"] += 1
                 continue

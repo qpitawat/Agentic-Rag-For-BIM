@@ -1,11 +1,3 @@
-"""
-Template ของคำถามแต่ละประเภท — เฉลยคำนวณจากข้อมูล Excel (load_excel) โดยตรง
-
-แต่ละ template: f(rng, D) -> dict | None   (None = สุ่มแล้วไม่เข้าเงื่อนไข ให้ลองใหม่)
-  question, items, list_answer, params, entity/entity_kind (ถ้ามีอุปกรณ์หลักให้แนบ item ที่ต้องปฏิเสธได้), domain
-Cross-building: f(rng, ALL) โดย ALL = {ws: D}
-"""
-
 import re
 
 import pandas as pd
@@ -63,7 +55,7 @@ def missing_floor(rng, D):
     return str(rng.randint(D["max_floor"] + 3, D["max_floor"] + 10))
 
 
-# ----------------------------------------------------------------------------- Factual
+# Factual
 def f_ac_attr(rng, D):
     a = pick(rng, D["ac"])
     attr = rng.choice(list(AC_ATTRS))
@@ -116,7 +108,7 @@ def u_missing_attr(rng, D):
              entity=a["id"], entity_kind="AC unit")
 
 
-# ----------------------------------------------------------------------------- Relational
+# Relational
 def r_link(rng, D):
     a = pick(rng, D["ac"][(D["ac"]["role"] == "indoor") & (D["ac"]["link"] != "")])
     return q(f"Which outdoor unit is {a['id']} connected to?", [ans("connected outdoor unit", a["link"])],
@@ -153,7 +145,7 @@ def u_fake_floor_of(rng, D):
     return q(f"Which floor is {name} on?", [una(f"floor of {name}", "entity_not_exist")], {"name": name}, "Pump")
 
 
-# ----------------------------------------------------------------------------- Multi-hop
+# Multi-hop
 def m_cam_brand_same_floor(rng, D):
     a = pick(rng, indoor(D))
     cams = real_cams(D)
@@ -195,7 +187,7 @@ def u_fake_multihop(rng, D):
                    [una(f"cameras on the floor of {i}", "entity_not_exist")], {"id": i}, "CCTV", hops=2)
 
 
-# ----------------------------------------------------------------------------- Aggregation
+# Aggregation
 def _floor_with_full_btu(rng, D):
     g = indoor(D).groupby("floor")["btu"].agg(lambda s: s.notna().all() and len(s) > 0)
     ok = sorted(g[g].index, key=floor_order)
@@ -237,7 +229,7 @@ def u_total_btu_missing_floor(rng, D):
              [una(f"total BTU on floor {f}", "floor_not_in_building")], {"floor": f}, "AC")
 
 
-# ----------------------------------------------------------------------------- Comparison
+# Comparison
 def c_count_floors(rng, D):
     i = indoor(D)
     cnt = i.groupby("floor").size()
@@ -279,7 +271,7 @@ def u_compare_missing_floor(rng, D):
              {"floors": [f1, f2]}, "AC")
 
 
-# ----------------------------------------------------------------------------- Existence
+# Existence
 def e_brand_yes(rng, D):
     i = indoor(D)
     g = i.groupby(["floor", "brand"])["id"].apply(sorted)
@@ -341,7 +333,7 @@ def u_out_of_scope(rng, D):
              {"thing": thing, "floor": f}, "Out-of-scope")
 
 
-# ----------------------------------------------------------------------------- Lifecycle
+# Lifecycle
 def l_year(rng, D):
     if rng.random() < 0.3:
         l = pick(rng, D["lift"][D["lift"]["year"] != ""])
@@ -353,7 +345,7 @@ def l_year(rng, D):
 
 
 def l_installed_in(rng, D):
-    # เฉพาะ indoor — ให้ตรงกับธรรมเนียมของคำถามชุดนี้ (และกฎใน prompt ของ agent) ว่า "AC units" = เครื่องในห้อง
+    # เฉพาะ indoor, ให้ตรงกับธรรมเนียมของคำถามชุดนี้ (และกฎใน prompt ของ agent) ว่า "AC units" = เครื่องในห้อง
     ac = indoor(D)[indoor(D)["year"] != ""]
     g = ac.groupby(["floor", "year"])["id"].apply(sorted)
     small = g[g.map(len).between(1, MAX_ITEMS)]
@@ -373,7 +365,7 @@ def u_maintenance(rng, D):
              {"id": a["id"], "missing": attr}, "AC")
 
 
-# ----------------------------------------------------------------------------- Cross-building
+# Cross-building
 def _bval(ALL, ws):
     return ALL[ws]["name"], [ws]
 
@@ -452,7 +444,7 @@ def u_cross_missing_floor(rng, ALL):
              [una(f"building with most AC on floor {f}", "floor_not_in_building")], {"floor": f}, "AC")
 
 
-# ----------------------------------------------------------------------------- more unanswerable variants
+# more unanswerable templates
 def u_fake_link(rng, D):
     i = fake_ac_id(rng, D)
     return i and q(f"Which outdoor unit is {i} connected to?", [una(f"connected outdoor unit of {i}", "entity_not_exist")],
@@ -476,7 +468,7 @@ def u_compare_vs_missing(rng, D):
     i = indoor(D)
     f1 = rng.choice(sorted(set(i["floor"]), key=floor_order))
     f2 = missing_floor(rng, D)
-    # ถามให้คำตอบต้องใช้ชั้นที่ไม่มีโดยตรง — แบบ "ชั้นไหนมีมากกว่า" ตอบ f1 ได้อย่างมีเหตุผล (ชั้นที่ไม่มีย่อมไม่มีแอร์) จึงกำกวม
+    # ถามให้คำตอบต้องใช้ชั้นที่ไม่มีโดยตรง, แบบ "ชั้นไหนมีมากกว่า" ตอบ f1 ได้อย่างมีเหตุผล (ชั้นที่ไม่มีย่อมไม่มีแอร์) จึงกำกวม
     return q(f"How many more indoor AC units does floor {f2} have than {floor_phrase(f1)}?",
              [una(f"indoor AC units on floor {f2}", "floor_not_in_building")], {"floors": [f1, f2], "vs_missing": True}, "AC")
 
@@ -508,7 +500,7 @@ def u_cross_total_missing_floor(rng, ALL):
 
 
 def u_cross_compare_cut_floor(rng, ALL):
-    """เทียบ 2 อาคารที่ชั้นซึ่งอาคารหนึ่งไม่มี (เช่น ชั้น 15 ของอาคารที่มี 12 ชั้น) — ตอบไม่ได้"""
+    """เทียบ 2 อาคารที่ชั้นซึ่งอาคารหนึ่งไม่มี (เช่น ชั้น 15 ของอาคารที่มี 12 ชั้น), ตอบไม่ได้"""
     short = [ws for ws, D in ALL.items() if D["max_floor"] < 20]
     if not short:
         return None
@@ -521,8 +513,8 @@ def u_cross_compare_cut_floor(rng, ALL):
              {"buildings": [a, b], "floor": f}, "AC")
 
 
-# ---- multi-hop เพิ่ม (6 ต.ค.): แบบตามงานสร้างคำถามจาก KG — compositional/bridge (ไล่ต่อกัน), conjunction (ทั้งสองเงื่อนไข),
-#      comparison (เทียบสองสิ่งผ่านความสัมพันธ์), superlative (หาค่ามากสุดแล้วไล่ต่อ) — hops = จำนวนความสัมพันธ์ที่ต้องไล่
+# more multi-hop (6 ต.ค.), types from KG question generation: compositional,
+# conjunction, comparison, superlative. hops = relations to follow
 def m_lift_top_floor_ac(rng, D):
     """compositional: ลิฟต์ → ชั้นสูงสุดที่จอด → แอร์ในชั้นนั้น"""
     l = pick(rng, D["lift"])
@@ -644,7 +636,7 @@ def u_fake_link_floor_cams(rng, D):
                    [una(f"outdoor unit connected to {i}", "entity_not_exist")], {"id": i}, "CCTV", hops=3)
 
 
-# ----------------------------------------------------------------------------- registry
+# registry
 TEMPLATES = {
     "Factual": {"ans": [f_ac_attr, f_ac_two_attr, f_cam_brand, f_lift, f_pump], "una": [u_fake_ac, u_missing_attr]},
     "Relational": {"ans": [r_link, r_floor_of, r_children], "una": [u_fake_floor_of, u_fake_link]},
@@ -662,9 +654,6 @@ TEMPLATES = {
 
 
 def attach_missing_attr(rng, qq, k_max=2):
-    """แทรก item ที่ต้องปฏิเสธ (attribute ที่ไม่มีในข้อมูล) ลงในคำถามที่มีอุปกรณ์หลัก
-    — แนบได้ 1 ประโยคต่อคำถาม ถามได้ 1–2 attribute ในประโยคเดียว
-    k_max=1 บังคับแนบ 1 attribute (โหมด --mixed-pairs) · ค่าเริ่มต้น 2 ให้ผลและการใช้ rng เหมือนเดิมทุกประการ"""
     used = {it["aspect"].split(" of ")[0] for it in qq["items"]}
     choices = [a for a in MISSING_ATTRS if a not in used]
     room = MAX_ITEMS - len(qq["items"])
@@ -699,7 +688,7 @@ def attach_any(rng, qq):
     return attach_missing_attr(rng, qq) or attach_floor_attr(rng, qq)
 
 
-# ----------------------------------------------------------------------------- contrast pairs (โหมด --paired, แบบ MuSiQue)
+# contrast pairs (โหมด --paired, แบบ MuSiQue)
 # ข้อที่ต้องปฏิเสธทั้งข้อ สร้างจากข้อที่ตอบได้ในชุด: ใช้ template และถ้อยคำเดิม เปลี่ยนเฉพาะสิ่งที่ถามให้ไม่มีในข้อมูล
 # แต่ละ strategy: f(rng, D, src) -> dict | None (None = ทำคู่จากข้อนี้ไม่ได้ ห้ามสร้างคู่ปลอม)
 # ส่วนนี้เรียกจากโหมด --paired เท่านั้น จึงไม่กระทบการสุ่มของชุดเก่า
@@ -711,7 +700,7 @@ def _all_ids(D):
 
 
 def _fake_like(rng, D, real):
-    """ชื่อหน้าตาเหมือนของจริงแต่ไม่มีอยู่จริง เปลี่ยนเฉพาะเลขตัวสุดท้าย — คืน None ถ้าชื่อนั้นไม่มีเลขให้เปลี่ยน"""
+    """ชื่อหน้าตาเหมือนของจริงแต่ไม่มีอยู่จริง เปลี่ยนเฉพาะเลขตัวสุดท้าย, คืน None ถ้าชื่อนั้นไม่มีเลขให้เปลี่ยน"""
     base = str(real).split("/")[0]
     if not re.search(r"\d", base):
         return None
@@ -779,7 +768,7 @@ def _attr_contrast(phrase_of):
 
 
 def _blank_ids(D, attrs):
-    """รหัสแอร์ที่ทุกแถวไม่มีค่าใน attrs — ช่องว่างจริงในข้อมูล"""
+    """รหัสแอร์ที่ทุกแถวไม่มีค่าใน attrs, ช่องว่างจริงในข้อมูล"""
     ac = D["ac"]
     empty = pd.concat([ac[a].isna() | (ac[a] == "") for a in attrs], axis=1).all(axis=1)
     all_empty = empty.groupby(ac["id"]).all()

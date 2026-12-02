@@ -1,18 +1,3 @@
-"""Build the BEFORE / AFTER agent copies for the poster re-evaluation (2026-11-13).
-
-Source = model/GraphAgent.py and model/HybridAgent.py at git HEAD (ba239d6), i.e. the working
-copy WITHOUT its uncommitted extras (answer-prompt rules 6-7, floor-form / lighting / existence /
-lift-id / linked-unit rules, TRANE-floor-12 example). The working files are never modified.
-
-  BEFORE = HEAD with fix #1 and fix #3 prompt text replaced by the August (d7afd87) wording,
-           and hvac_unit_role hidden from the schema block; fix #2 absent (as in HEAD).
-  AFTER  = HEAD + fix #2 (per-element-type field block) + fix #1 extension (no
-           Fused_ExcelData_sequence stand-in, check the per-type block).
-
-Every replacement must match exactly once, or the script stops.
-
-  python experiments/cypher_fix_ablation_20261113/make_variants.py
-"""
 import hashlib
 import subprocess
 from pathlib import Path
@@ -29,7 +14,7 @@ def sub1(text: str, old: str, new: str, label: str) -> str:
     return text.replace(old, new)
 
 
-# ---------------------------------------------------------------- BEFORE (fixes off)
+# BEFORE (fixes off)
 BEFORE_EDITS = [
     # fix 3: do not ground on hvac_unit_role values (August grounding list)
     ("fix3-grounding-keys",
@@ -115,7 +100,7 @@ Cypher: MATCH (cam:Asset) WHERE cam.workspace_id = $workspace_id AND cam.Fused_E
      ""),
 ]
 
-# ---------------------------------------------------------------- AFTER (all 3 fixes on)
+# AFTER (all 3 fixes on)
 FIELD_BLOCK_CODE = '''
     # fix 2: list the fields each element type actually has (keys(a) only returns non-null
     # properties), so the model can see that a requested field does not exist for that type.

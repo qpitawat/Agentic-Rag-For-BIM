@@ -6,8 +6,8 @@
 # Private building data and experiment outputs (not public, see README)
 Data/
 /Results/*
-/results/*
-!/results/INDEX.md
+!/Results/INDEX.md
+!/Results/PATH_MAP.csv
 demo_data/
 logs/
 mlruns/
@@ -31,3 +31,6 @@ rag-env/
 
 # Editors
 .vscode/
+
+# local API test script, may hold a key
+geminiapitest.py

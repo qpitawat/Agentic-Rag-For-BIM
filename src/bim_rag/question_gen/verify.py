@@ -1,21 +1,3 @@
-"""
-ตรวจชุดคำถามที่ generate.py สร้าง — แบบอิสระจาก generator
-
-  python -m qgen.verify Data/QuestionSets/qset_n120_s1/questions.json
-
-1) เฉลยทุก item ที่มีคำตอบ: คำนวณใหม่จาก JSON ของ pipeline (debug_json/unified_data.json — ข้อมูลชุดเดียวกับที่
-   อยู่ใน graph) ด้วยโค้ดชุดนี้เอง (ไม่ใช้ตัวโหลด/ตัวแปลงชั้นของ generator) แล้วเทียบกับเฉลย
-2) item ที่ต้องปฏิเสธ: พิสูจน์ว่าไม่มีข้อมูลจริง (อุปกรณ์ไม่มีอยู่ / attribute ไม่มีในข้อมูล / ชั้นไม่มีในอาคาร / ไม่มีคำนั้นในข้อมูลเลย)
-3) คำถามซ้ำ: ข้อความซ้ำ, template + ค่าเดียวกันซ้ำ, คำถามคล้ายกันมากที่เฉลยเหมือนกัน
-4) รูปแบบ: item ไม่ว่าง, ไม่เกิน 5 item, id ไม่ซ้ำ, คำถามอ้างถึงอุปกรณ์ที่ถาม
-5) คู่คำถาม (ชุดที่มี pair_of): template/อาคาร/ประเภทเดียวกัน, ชี้กันไปมา, ข้อตอบได้ต้องตอบได้ทุก item,
-   ข้อปฏิเสธต้องปฏิเสธทุก item, ถ้อยคำใกล้กัน, no_answer_source ตรงกับเหตุผล (พิสูจน์ข้อ 1–2 ใช้ร่วมกับข้ออื่น)
-6) คู่แบบผสม (ชุดที่มี mixed_role จาก --mixed-pairs): ชี้กันไปมา, clean ตอบได้ทุก item, attached = ข้อความ clean + " Also, ...",
-   item เดิมเหมือนกันทุกตัว + item ไม่มีคำตอบ 1 item, ค่าที่สุ่มเหมือนกัน
-
-ผล: verify_report.xlsx (Checks / Issues / Review sample) + verify_report.json ในโฟลเดอร์เดียวกับ questions.json
-"""
-
 import difflib
 import json
 import random
@@ -26,9 +8,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from .common import BUILDINGS, FLOOR_MISSING_ATTRS, MISSING_ATTRS, NO_ANSWER_SOURCE, OUT_OF_SCOPE  # ค่าตั้งต้นเท่านั้น (path, รายชื่อ) — ไม่ใช้ตัวโหลดข้อมูล
+from .common import BUILDINGS, FLOOR_MISSING_ATTRS, MISSING_ATTRS, NO_ANSWER_SOURCE, OUT_OF_SCOPE  # ค่าตั้งต้นเท่านั้น (path, รายชื่อ), ไม่ใช้ตัวโหลดข้อมูล
 
-# ------------------------------------------------------------------ independent data access (JSON)
+# data access, separate from the generator (JSON)
 
 
 def jfloor(s):
@@ -115,7 +97,7 @@ def fval(f):
     return {"B": "basement", "R": "roof"}.get(f, f)
 
 
-# ------------------------------------------------------------------ recompute answerable values per template
+# recompute the answers per template
 
 
 def recompute(q, B, ALLB):
@@ -280,13 +262,13 @@ def prove_unanswerable(q, it, B, ALLB):
     return False, f"ไม่รู้จักเหตุผล {reason}"
 
 
-# ------------------------------------------------------------------ main
+# main
 
 PAIR_MIN_SIMILARITY = 0.55  # ถ้อยคำของข้อคู่ต้องใกล้กัน ต่างกันแค่สิ่งที่ถาม
 
 
 def check_pairs(qs, issue, checks):
-    """ตรวจคู่คำถาม — ไม่สนใจชุดเก่าที่ไม่มี field pair_of"""
+    """ตรวจคู่คำถาม, ไม่สนใจชุดเก่าที่ไม่มี field pair_of"""
     by_id = {q["query_id"]: q for q in qs}
     for q in qs:
         if "no_answer_source" in q:
@@ -339,7 +321,7 @@ MIXED_REASONS = {"attribute_not_in_data", "floor_attribute_not_in_data"}
 
 
 def check_mixed_pairs(qs, issue, checks):
-    """คู่แบบผสม (--mixed-pairs): ข้อตอบได้ข้อเดียวกันแบบไม่มี (clean) / มีประโยคแนบ (attached) — ไม่สนใจชุดที่ไม่มี mixed_role"""
+    """คู่แบบผสม (--mixed-pairs): ข้อตอบได้ข้อเดียวกันแบบไม่มี (clean) / มีประโยคแนบ (attached), ไม่สนใจชุดที่ไม่มี mixed_role"""
     by_id = {q["query_id"]: q for q in qs}
     strip = lambda p: {k: v for k, v in p.items() if k != "attached"}  # noqa: E731
     core = lambda it: (it["kind"], it["aspect"], str(it.get("value", "")), it.get("reason"))  # noqa: E731
@@ -379,7 +361,7 @@ def check_mixed_pairs(qs, issue, checks):
             issue(q, "mixed_items", "params.attached ต้องมี 1 ค่า")
 
 
-# ไม่ใช่ความผิดแน่นอน — ให้คนดู (เช่น คำถามคนละชั้นที่บังเอิญได้คำตอบเหมือนกัน)
+# ไม่ใช่ความผิดแน่นอน, ให้คนดู (เช่น คำถามคนละชั้นที่บังเอิญได้คำตอบเหมือนกัน)
 REVIEW_ONLY = {"near_duplicate"}
 
 
@@ -434,7 +416,7 @@ def main():
                 checks["unanswerable_proof"] += 1
                 try:
                     ok, ev = prove_unanswerable(q, it, B if B else next(iter(ALLB.values())), ALLB)
-                except Exception as e:  # noqa: BLE001 — ข้อมูลผิดรูปแบบต้องถูกรายงาน ไม่ใช่ทำให้ตัวตรวจล้ม
+                except Exception as e:  # noqa: BLE001  ข้อมูลผิดรูปแบบต้องถูกรายงาน ไม่ใช่ทำให้ตัวตรวจล้ม
                     ok, ev = False, f"พิสูจน์ไม่ได้: {type(e).__name__}: {e}"
                 if not ok:
                     issue(q, "unanswerable_proof", f"{it['id']} ({it['reason']}): {ev}")

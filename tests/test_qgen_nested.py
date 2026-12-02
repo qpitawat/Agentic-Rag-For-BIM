@@ -1,12 +1,3 @@
-"""
-ตรวจว่าชุดซ้อน (--nested-shares) ซ้อนกันจริง ไม่ใช้ LLM หรือ Neo4j
-
-  python tests/test_qgen_nested.py <ชุดสัดส่วนต่ำ>/questions.json <ชุดกลาง>/questions.json <ชุดสัดส่วนสูง>/questions.json
-
-ชุดจาก --sweep-pool (มี sweep ใน generation_log.json) ตรวจเพิ่ม: จำนวนต่อประเภทตรงแผน, ไม่มีข้อแนบท้าย,
-ข้อปฏิเสธมีคู่อยู่ในชุดเดียวกันมากที่สุดเท่าที่ทำได้ · ใส่คลังเป็นไฟล์แรกได้เพื่อตรวจว่าทุกชุดย่อยมาจากคลัง
-"""
-
 import json
 import sys
 from pathlib import Path

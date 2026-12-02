@@ -1,17 +1,3 @@
-"""
-ตรวจความถูกต้องของอาคารจำลองที่สร้างจาก make_synthetic_building.py
-โดยอ่าน Excel ต้นฉบับ + Excel ที่สร้าง + id_mapping ใหม่ทั้งหมด (ไม่เชื่อผลจากตัว generator)
-
-Output: <out-dir>/validation_report.xlsx
-  - Checks                 ผลตรวจแต่ละข้อ (PASS/FAIL + รายละเอียด)
-  - AC per floor           จำนวน AC (indoor/outdoor) และ BTU รวมต่อชั้น — ต้นฉบับ vs จำลอง
-  - Floor coverage         ทุกชีต: จำนวนแถวต่อชั้น — ต้นฉบับ vs จำลอง
-
-ตัวอย่าง:
-  python synthetic/validate_synthetic.py --workspace chamchuri_02
-  python synthetic/validate_synthetic.py --workspace chamchuri_03
-"""
-
 import argparse
 import json
 import re
@@ -62,7 +48,7 @@ def main():
     def check(name, ok, detail=""):
         checks.append({"check": name, "result": "PASS" if ok else "FAIL", "detail": detail})
 
-    # --- ไฟล์ต้นฉบับไม่ถูกแก้ ---
+    # ไฟล์ต้นฉบับไม่ถูกแก้
     import hashlib
     h = hashlib.sha256(open(SRC_DIR / log["source_excel"]["path"], "rb").read()).hexdigest()
     check("Excel ต้นฉบับไม่ถูกแก้ไข (SHA256 ตรงกับ log)", h == log["source_excel"]["sha256"], h)
@@ -119,7 +105,7 @@ def main():
         moved = (m["old_floor"] != m["new_floor"]).sum()
         check(f"[{sheet}] มีการสุ่มย้ายจริง", moved > 0, f"ย้ายชั้น {moved}/{len(m)} เครื่อง")
 
-    # --- ชีตอื่นที่ไม่ใช่ AC ---
+    # ชีตอื่นที่ไม่ใช่ AC
     for sheet in src:
         if sheet in AC_SHEETS:
             continue
@@ -141,7 +127,7 @@ def main():
                   y.drop(columns=["ลำดับ"], errors="ignore").reset_index(drop=True)),
               f"คาด {len(expect)} แถว ได้ {len(y)} แถว")
 
-    # --- ตาราง AC ต่อชั้น ต้นฉบับ vs จำลอง ---
+    # ตาราง AC ต่อชั้น ต้นฉบับ vs จำลอง
     def ac_table(book):
         rows = []
         for sheet in AC_SHEETS:
@@ -151,7 +137,7 @@ def main():
                 rows.append({"floor": r["ชั้น"], "role": "outdoor" if m and m.group(1) == "ACU" else "indoor",
                              "btu": pd.to_numeric(r["BTU"], errors="coerce")})
         d = pd.DataFrame(rows)
-        # นับด้วย size (ไม่ใช่ count ของ btu) — บางเครื่องไม่มีค่า BTU แต่ยังเป็นเครื่องจริง
+        # นับด้วย size (ไม่ใช่ count ของ btu), บางเครื่องไม่มีค่า BTU แต่ยังเป็นเครื่องจริง
         t = d.pivot_table(index="floor", columns="role", values="btu", aggfunc="size", fill_value=0)
         t["indoor_btu"] = d[d.role == "indoor"].groupby("floor")["btu"].sum()
         return t.fillna(0)

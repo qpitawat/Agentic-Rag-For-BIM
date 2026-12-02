@@ -1,38 +1,3 @@
-"""
-test_agent.py — Full Agent Pipeline Evaluation
-
-Tests the complete LangGraph pipeline (Supervisor → Vector → Graph → Synthesizer → Judge)
-for BOTH graph schemas on the same 5 spatial queries as test_graph.py.
-
-Differences from test_graph.py:
-  test_graph.py  → direct LLM→Cypher→Execute  (tests schema prompt quality)
-  test_agent.py  → full multi-agent pipeline    (tests end-to-end system quality)
-
-Records per run:
-  - Route chosen by Supervisor
-  - Generated Cypher (from GraphAgent)
-  - Judge verdict: PASS | PARTIAL | RETRIEVAL_MISS | HALLUCINATION
-  - Judge reasoning
-  - Iterations used before PASS or forced-end
-  - Final answer
-  - Total wall-clock time
-
-Output: Results/eval_agent_{graph_type}_{YYYYMMDD_HHMMSS}.xlsx
-  Sheet "raw"     — one row per run
-  Sheet "summary" — pass rate + mean time per query
-  Sheet "answers" — final answers for qualitative review
-
-Usage:
-  python test_agent.py                    # both schemas
-  python test_agent.py --type consolidated
-  python test_agent.py --type decomposed
-
-Prerequisites:
-  - chamchuri_01         loaded with consolidated graph
-  - chamchuri_decomposed loaded with decomposed graph
-  - vector_store built   (same store used for both)
-"""
-
 import argparse
 import datetime
 import os
