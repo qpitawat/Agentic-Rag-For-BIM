@@ -1,18 +1,33 @@
-rag-env/
+# Secrets: real values live only in .env (see .env.example)
 .env
-Sample-Test-Files-main/
-.venv/
-Results/
-logs/
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-.Python
-env/
-venv/
-mlruns/
-.vscode/
+.env.*
+!.env.example
+
+# Private building data and experiment outputs (not public, see README)
 Data/
+/Results/*
+/results/*
+!/results/INDEX.md
+demo_data/
+logs/
+mlruns/
 mlflow.db
+Sample-Test-Files-main/
+
+# Notes kept on the owner's machine only
 docs/
+
+# Python
+__pycache__/
+*.py[cod]
+.Python
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+env/
+rag-env/
+
+# Editors
+.vscode/
