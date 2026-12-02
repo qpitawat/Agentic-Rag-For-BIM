@@ -29,7 +29,9 @@ from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
 
-from .common import BUILDINGS, NO_ANSWER_SOURCE, SRC, load_excel
+from bim_rag.config import QUESTION_SETS_DIR
+
+from .common import BUILDINGS, NO_ANSWER_SOURCE, load_excel
 from .templates import TEMPLATES, attach_floor_attr, attach_missing_attr
 
 TRIES_PER_TEMPLATE = 25
@@ -164,7 +166,7 @@ def run(args, helpers):
                 tab[q_["type"]][r_] += 1
         return {t: dict(tab[t]) for t in types if t in tab}
 
-    out = Path(args.out) if args.out else SRC / "Data" / "QuestionSets" / f"qset_mixed_s{args.seed}"
+    out = Path(args.out) if args.out else QUESTION_SETS_DIR / f"qset_mixed_s{args.seed}"
     info = {"pairs_per_type_planned": n_pairs, "smoke_rank_max": args.mixed_smoke, "shortfall": shortfall}
 
     def write(qs, folder, role):
@@ -183,7 +185,7 @@ def run(args, helpers):
             "per_template": dict(Counter(q_["provenance"]["template"] for q_ in qs if q_["mixed_role"] == "clean")),
             "mixed": {**info, "role": role}, "generation_stats": dict(stats),
             "sources_sha256": {ws: {"excel": sha(BUILDINGS[ws]["excel"])}},
-            "code_sha256": {p.name: sha(p) for p in sorted((SRC / "qgen").glob("*.py"))},
+            "code_sha256": {p.name: sha(p) for p in sorted(Path(__file__).resolve().parent.glob("*.py"))},
         }
         (folder / "generation_log.json").write_text(json.dumps(log, ensure_ascii=False, indent=2), encoding="utf-8")
         return log

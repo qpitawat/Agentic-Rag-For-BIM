@@ -25,7 +25,9 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
-from .common import BUILDINGS, NO_ANSWER_SOURCE, SRC, TYPES, load_excel
+from bim_rag.config import QUESTION_SETS_DIR
+
+from .common import BUILDINGS, NO_ANSWER_SOURCE, TYPES, load_excel
 from .templates import CONTRAST, NO_CONTRAST, TEMPLATES, attach_any, make_contrast
 
 # template ที่คำตอบมีได้ไม่กี่แบบ: เปลี่ยนแค่ชั้นแต่คำตอบเหมือนเดิม = ทดสอบเรื่องเดียวกันซ้ำ → ให้คำตอบเดียวกันได้ครั้งเดียว
@@ -184,7 +186,7 @@ def main():
     rng = random.Random(args.seed)
     wss = [w.strip() for w in args.buildings.split(",")]
     ALL = {ws: load_excel(ws) for ws in wss}
-    out = Path(args.out) if args.out else SRC / "Data" / "QuestionSets" / f"qset_n{args.n}_s{args.seed}"
+    out = Path(args.out) if args.out else QUESTION_SETS_DIR / f"qset_n{args.n}_s{args.seed}"
 
     if not balanced:
         # ช่องคำถาม: ประเภทละเท่ากัน · คำถามอาคารเดียววนอาคาร · ในแต่ละประเภทกำหนดล่วงหน้าว่าข้อไหน "ต้องปฏิเสธทั้งข้อ"
@@ -419,7 +421,7 @@ def main():
                     chosen += parts[c]["clean"][:cell_n[c] - r - att[c]]
                 chosen.sort(key=lambda q_: position[q_["_qid"]])
                 tag = f"fr{round(share * 100):02d}"
-                base = Path(args.out) if args.out else SRC / "Data" / "QuestionSets" / f"qset_nested_n{args.n}_s{args.seed}"
+                base = Path(args.out) if args.out else QUESTION_SETS_DIR / f"qset_nested_n{args.n}_s{args.seed}"
                 info = {"family": base.name, "shares": nested, "this_share": share, "attached_fixed": sum(att.values()),
                         "pairs_available_at_max_share": sum(n_pairs.values()),
                         "unpaired_rejects_at_max_share": sum(n_extra.values()), "pool_size": len(questions)}
@@ -563,7 +565,7 @@ def main():
                          "attach_share": attach_share, "types": types, "balanced": balanced, "paired": paired},
             "per_template": dict(used),
             "sources_sha256": {ws: {"excel": sha(BUILDINGS[ws]["excel"])} for ws in wss},
-            "code_sha256": {p.name: sha(p) for p in sorted((SRC / "qgen").glob("*.py"))},
+            "code_sha256": {p.name: sha(p) for p in sorted(Path(__file__).resolve().parent.glob("*.py"))},
         }
         (out / "generation_log.json").write_text(json.dumps(log, ensure_ascii=False, indent=2), encoding="utf-8")
         print(json.dumps({k: log[k] for k in ("n_generated", "no_answer_share_measured", "per_hops", "per_type", "per_building", "items", "fully_unanswerable_questions",

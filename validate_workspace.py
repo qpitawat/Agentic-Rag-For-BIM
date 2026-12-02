@@ -29,6 +29,7 @@ from pathlib import Path
 
 SRC = Path(__file__).resolve().parent
 sys.path.insert(0, str(SRC))
+sys.path.insert(0, str(SRC / "src"))
 
 TREE_RELS = {"HAS_SITE", "HAS_BUILDING", "HAS_STOREY", "CONTAINS_ELEMENT", "CONTAINS_UNASSIGNED_ELEMENT"}
 NODE_KEY = ("Asset", ["global_id", "workspace_id"])
@@ -141,7 +142,7 @@ def main():
     ap.add_argument("--save-baseline")
     a = ap.parse_args()
     from neo4j import READ_ACCESS
-    from qgen.common import BUILDINGS
+    from bim_rag.question_gen.common import BUILDINGS
     d = _driver()
     with d.session(default_access_mode=READ_ACCESS) as s:
         baseline = json.loads(Path(a.baseline).read_text(encoding="utf-8")) if a.baseline else None

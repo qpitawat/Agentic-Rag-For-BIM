@@ -20,7 +20,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from .common import BUILDINGS, SRC
+from bim_rag.config import ENV_FILE, RESULTS_DIR
+
+from .common import BUILDINGS
 from .verify import jfloor
 
 # attribute ที่คำถามถามได้ต่อหมวด (key ใน Fused_ExcelData)
@@ -131,13 +133,13 @@ def main():
     if not args.no_neo4j:
         from dotenv import load_dotenv
         from neo4j import GraphDatabase
-        load_dotenv(SRC / ".env")
+        load_dotenv(ENV_FILE)
         drv = GraphDatabase.driver(os.getenv("NEO4J_URI"), auth=(os.getenv("NEO4J_USERNAME"), os.getenv("NEO4J_PASSWORD")))
         with drv.session(default_access_mode="READ") as s:
             for ws in wss:
                 prof[ws]["graph"] = profile_graph(ws, s)
         drv.close()
-    out = SRC / "Results" / f"data_profile_{date.today():%Y%m%d}"
+    out = RESULTS_DIR / f"data_profile_{date.today():%Y%m%d}"
     out.with_suffix(".json").write_text(json.dumps(prof, ensure_ascii=False, indent=1), encoding="utf-8")
     summary = []
     for ws, p in prof.items():

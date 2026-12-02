@@ -102,7 +102,7 @@ def regression():
     with tempfile.TemporaryDirectory() as tmp:
         for name, argv, suffixes in REGRESSION:
             out = Path(tmp) / name
-            r = subprocess.run([sys.executable, "-m", "qgen.generate", *argv, "--out", str(out)], cwd=SRC,
+            r = subprocess.run([sys.executable, str(SRC / "scripts" / "build_question_set.py"), *argv, "--out", str(out)], cwd=SRC,
                                capture_output=True, text=True, encoding="utf-8")
             if r.returncode not in (0,):
                 check(f"สร้าง {name} ใหม่ได้", False, r.stderr[-500:])

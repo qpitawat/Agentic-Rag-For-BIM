@@ -27,6 +27,7 @@ import json
 import re
 from collections import Counter
 import subprocess
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
@@ -45,6 +46,7 @@ from model_multi.routing import route_fallback_node, route_keyword_node, route_l
 from model_multi import HybridAgent as _hybrid_mod, VectorAgent as _vector_mod  # noqa: E402
 
 SRC = Path(__file__).resolve().parent
+sys.path.insert(0, str(SRC / "src"))
 NODES = {"vector": vector_agent_node, "graph": graph_agent_node, "hybrid": hybrid_agent_node,
          "route_fallback": route_fallback_node, "route_llm": route_llm_node, "route_keyword": route_keyword_node}
 NEEDS_VECTOR = {"vector", "hybrid", "route_fallback", "route_llm", "route_keyword"}
@@ -248,7 +250,7 @@ def sha256(path) -> str:
 
 
 def manifest(args, questions_path: Path) -> dict:
-    from qgen.common import BUILDINGS
+    from bim_rag.question_gen.common import BUILDINGS
     git = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True, cwd=SRC).stdout.strip()  # noqa: E731
     import vector_campus
     cm = vector_campus.load_manifest(campus.CAMPUS_VECTOR_PATH)

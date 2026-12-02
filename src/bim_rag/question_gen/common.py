@@ -10,18 +10,18 @@ from pathlib import Path
 
 import pandas as pd
 
-SRC = Path(__file__).resolve().parent.parent
+from bim_rag.config import DATA_DIR
 
 BUILDINGS = {
     "chamchuri_01": {"name": "อาคารเฉลิมราชกุมารี 60 พรรษา",
-                     "excel": SRC / "Data/Chamchuri/database_งานระบบจามจุรี 10.xlsx",
-                     "json": SRC / "Data/Chamchuri/debug_json/unified_data.json"},
+                     "excel": DATA_DIR / "Chamchuri/database_งานระบบจามจุรี 10.xlsx",
+                     "json": DATA_DIR / "Chamchuri/debug_json/unified_data.json"},
     "chamchuri_02": {"name": "Synthetic Chamchuri 02",
-                     "excel": SRC / "Data/SyntheticCampus/chamchuri_02/database_chamchuri_02.xlsx",
-                     "json": SRC / "Data/SyntheticCampus/chamchuri_02/debug_json/unified_data.json"},
+                     "excel": DATA_DIR / "SyntheticCampus/chamchuri_02/database_chamchuri_02.xlsx",
+                     "json": DATA_DIR / "SyntheticCampus/chamchuri_02/debug_json/unified_data.json"},
     "chamchuri_03": {"name": "Synthetic Chamchuri 03",
-                     "excel": SRC / "Data/SyntheticCampus/chamchuri_03/database_chamchuri_03.xlsx",
-                     "json": SRC / "Data/SyntheticCampus/chamchuri_03/debug_json/unified_data.json"},
+                     "excel": DATA_DIR / "SyntheticCampus/chamchuri_03/database_chamchuri_03.xlsx",
+                     "json": DATA_DIR / "SyntheticCampus/chamchuri_03/debug_json/unified_data.json"},
 }
 
 TYPES = ["Factual", "Relational", "Multi-hop", "Aggregation", "Comparison", "Existence", "Lifecycle", "Cross-building"]

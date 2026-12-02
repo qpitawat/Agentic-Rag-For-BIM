@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(SRC))
+sys.path.insert(0, str(SRC / "src"))
 
 
 def first(qs, cond):
@@ -26,7 +26,8 @@ def run_verify(bad, extra_setup=""):
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp) / "questions.json"
         p.write_text(json.dumps(bad, ensure_ascii=False), encoding="utf-8")
-        code = (f"import sys; sys.argv=['v', r'{p}']; from qgen import common; {extra_setup} from qgen import verify; verify.main()")
+        code = (f"import sys; sys.path.insert(0, 'src'); sys.argv=['v', r'{p}']; from bim_rag.question_gen import common; {extra_setup} "
+                f"from bim_rag.question_gen import verify; verify.main()")
         r = subprocess.run([sys.executable, "-c", code], cwd=SRC, capture_output=True, text=True, encoding="utf-8")
         if not (Path(tmp) / "verify_report.json").exists():
             print("verify ล้ม:", r.stderr[-1500:])
@@ -176,14 +177,14 @@ def main():
     q["items"].append(dict(q["items"][-1], id="dup"))
     planted[q["query_id"]] = "item ซ้ำในข้อเดียว"
 
-    from qgen.common import OUT_OF_SCOPE
+    from bim_rag.question_gen.common import OUT_OF_SCOPE
     OUT_OF_SCOPE.setdefault("projector", ["projector"])  # ให้ verify รู้จักคำนี้ในการทดสอบ
 
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp) / "questions.json"
         p.write_text(json.dumps(bad, ensure_ascii=False), encoding="utf-8")
-        code = ("import sys; sys.argv=['v', r'%s']; from qgen import common; "
-                "common.OUT_OF_SCOPE['projector']=['projector']; from qgen import verify; verify.main()" % p)
+        code = ("import sys; sys.path.insert(0, 'src'); sys.argv=['v', r'%s']; from bim_rag.question_gen import common; "
+                "common.OUT_OF_SCOPE['projector']=['projector']; from bim_rag.question_gen import verify; verify.main()" % p)
         r = subprocess.run([sys.executable, "-c", code], cwd=SRC, capture_output=True, text=True, encoding="utf-8")
         if not (Path(tmp) / "verify_report.json").exists():
             print("verify ล้ม:", r.stderr[-1500:])

@@ -24,7 +24,9 @@ import sys
 from collections import Counter, defaultdict
 from datetime import datetime
 
-from .common import BUILDINGS, NO_ANSWER_SOURCE, SRC, load_excel
+from bim_rag.config import QUESTION_SETS_DIR
+
+from .common import BUILDINGS, NO_ANSWER_SOURCE, load_excel
 from .templates import CONTRAST, TEMPLATES
 
 TRIES_PER_TEMPLATE = 25
@@ -184,7 +186,7 @@ def run(args, helpers):
         q_["pair_of"] = next((i for i in ids if i != q_["query_id"]), None)
     pool_out = [{k: q_[k] for k in fields} for q_ in questions]
 
-    out = SRC / "Data" / "QuestionSets" / f"qset_pool_s{args.seed}" if not args.out else __import__("pathlib").Path(args.out)
+    out = QUESTION_SETS_DIR / f"qset_pool_s{args.seed}" if not args.out else __import__("pathlib").Path(args.out)
     subsets = {}
     for s, (a_n, r_n) in plan.items():
         tag = f"fr{round(s * 100):02d}"
@@ -217,7 +219,7 @@ def run(args, helpers):
             "per_template": dict(Counter(q_["provenance"]["template"] for q_ in qs)),
             "sweep": info, "generation_stats": dict(stats), "contrast_way": dict(contrast_way),
             "sources_sha256": {ws: {"excel": sha(BUILDINGS[ws]["excel"])}},
-            "code_sha256": {p.name: sha(p) for p in sorted((SRC / "qgen").glob("*.py"))},
+            "code_sha256": {p.name: sha(p) for p in sorted(Path(__file__).resolve().parent.glob("*.py"))},
         }
         (folder / "generation_log.json").write_text(json.dumps(log, ensure_ascii=False, indent=2), encoding="utf-8")
         return log
