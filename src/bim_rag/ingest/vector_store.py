@@ -132,7 +132,7 @@ def _embed_all(embedding: GoogleGenerativeAIEmbeddings, docs: list, workers: int
 def build_vector_store(elements: list, output_path: str, workers: int = EMBED_WORKERS,
                         checkpoint_every: int = CHECKPOINT_EVERY, limit: int | None = None,
                         workspace_id: str | None = None) -> None:
-    campus_vector_store.check_output_path(output_path)  # กันทุกทางที่เรียก (รวม pipeline.py) ไม่ให้ทับ store ของ paper/store เดิม
+    campus_vector_store.check_output_path(output_path)  # guards every caller (including pipeline.py) against overwriting the paper store or old stores
     embedding = GoogleGenerativeAIEmbeddings(
         model="models/gemini-embedding-2",
         google_api_key=gemini_api_key

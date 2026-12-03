@@ -102,7 +102,7 @@ def pair_faults(path):
     planted[rej["query_id"]] = ("ถ้อยคำไม่ตรงกับข้อคู่", "pair_wording")
 
     based = [q for q in bad if q.get("contrast_base") and q["query_id"] not in used]
-    if based:  # มีเฉพาะชุดซ้อนสัดส่วนสูง
+    if based:  # only in high-share nested sets
         based[0]["provenance"]["template"] = "f_lift" if based[0]["provenance"]["template"] != "f_lift" else "f_pump"
         planted[based[0]["query_id"]] = ("ข้อปฏิเสธไม่มีคู่ template ไม่ตรงกับข้อที่เป็นฐาน", "pair_template")
         based[1]["contrast_base"] = "GEN-9998"
@@ -170,7 +170,7 @@ def main():
     planted[q["query_id"]] = "item ซ้ำในข้อเดียว"
 
     from bim_rag.question_gen.common import OUT_OF_SCOPE
-    OUT_OF_SCOPE.setdefault("projector", ["projector"])  # ให้ verify รู้จักคำนี้ในการทดสอบ
+    OUT_OF_SCOPE.setdefault("projector", ["projector"])  # so verify knows this word in the test
 
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp) / "questions.json"

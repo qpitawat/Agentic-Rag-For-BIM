@@ -18,9 +18,9 @@ SETS = {"pool231": "Data/QuestionSets/qset_pool231_s2026/questions.json",
 CONFIGS = {"s01": ["chamchuri_01"], "s0102": ["chamchuri_01", "chamchuri_02"],
            "s010203": ["chamchuri_01", "chamchuri_02", "chamchuri_03"], "own": None}
 ERR_LIMIT, MIN_ROWS, POLL, TOP_K = 0.05, 20, 20, 50
-BUDGET = None  # USD สะสมของชุดจริง (--budget), นับทุกรอบ r2_p6_{pool231,cross60}_* (ไม่นับ smoke latency42)
-COST_NOTE = None  # --cost-note <USD>: ยอดสะสมเกิน = บันทึก cost_note_crossed ใน launch JSON ไม่หยุด
-GRADER_USD_PER_UNIQUE_ANSWER = 0.0028  # ค่าบนของช่วงที่ประมาณจากเฟส 5 (grader ไม่บันทึก token)
+BUDGET = None  # cumulative USD of the real sets (--budget), counts every r2_p6_{pool231,cross60}_* run (not smoke latency42)
+COST_NOTE = None  # --cost-note <USD>: when the total passes it, record cost_note_crossed in the launch JSON, do not stop
+GRADER_USD_PER_UNIQUE_ANSWER = 0.0028  # upper end of the phase 5 estimate (the grader does not log tokens)
 
 
 def batch_cost():

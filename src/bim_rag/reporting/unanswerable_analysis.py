@@ -76,7 +76,7 @@ def classify_vector_error(t, q):
             row["answered_about"] = "count 0 / 'none' on floor " + " & ".join(floors)
             row["diff_kind"] = "zero_or_none_for_missing_floor"
         row["answered_entity_exists"] = bool(other)
-        # top-3 lexical near-miss: tag มีเลขชั้นที่ถามเป็นส่วนหนึ่งของรหัส แต่ฟิลด์ floor ของ chunk เป็นชั้นอื่น
+        # top-3 lexical near-miss: the tag contains the asked floor number as part of the code, but the chunk's floor field is another floor
         lex = [c.get("Tag", "") for c in top3
                if any(re.search(rf"(?:^|[-/]){re.escape(fl)}(?:$|[-/])", c.get("Tag", "")) for fl in floors)
                and c.get("floor", "") not in floors]
@@ -85,7 +85,7 @@ def classify_vector_error(t, q):
     elif reason in ("attribute_not_in_data", "value_not_recorded"):
         missing = p.get("missing") or [p.get("attr", "")]
         row["asked_about"] = f"{asked_id}: {', '.join(map(str, missing))}"
-        # ค่าที่ตอบมา (ตัวเลข ≥ 5 หลัก) อยู่ในฟิลด์ไหนของ chunk ของอุปกรณ์ที่ถาม
+        # which chunk field of the asked device holds the answered value (number >= 5 digits)
         vals = re.findall(r"\b\d{5,}\b", ans)
         own = [c for c in chunks if asked_id and asked_id in " ".join(c.values())]
         src_field = []
@@ -129,7 +129,7 @@ KIND_LABEL = {
 
 
 # D: template ↔ prompt examples
-# matched by reading the prompts (15-16 พ.ย.), to be checked: same_shape = prompt has an example
+# matched by reading the prompts (15-16 Nov), to be checked: same_shape = prompt has an example
 # of the same shape, related = same main Cypher steps, rule_only = only a text rule,
 # none = neither. Line numbers refer to model_multi/GraphAgent.py at commit 15b1505.
 PROMPT_MATCH = {
@@ -166,7 +166,7 @@ PROMPT_MATCH = {
 }
 
 DEV_SETS = [
-    # set, ใช้กับ, วันที่, ใช้ทำอะไร, หลักฐาน
+    # set, used with, dates, purpose, evidence
     ("Data/Chamchuri/ground_truth.json (legacy 100)", "model/", "2026-06..09",
      "prompt development and paper evaluation (human-written, no templates)", "update.md 2026-09-30 and earlier; Results/eval_*"),
     ("qset_n300_s3", "model/ GraphAgent+HybridAgent", "2026-10-05",
@@ -182,7 +182,7 @@ DEV_SETS = [
 DEV_FILES = {"qset_n300_s3": "qset_n300_s3", "qset_na25_n140_s11": "qset_na25_n140_s11",
              "qset_pilot21_fr33_s7": "qset_pilot21_fr33_s7", "qset_cross_n60_s21 / qset_n300_s3_cross37": "qset_cross_n60_s21"}
 
-# reject templates ของ qset_n300_s3 ที่เป็นรูปเดียวกับข้อปฏิเสธของ pool (contrast = floor / entity)
+# qset_n300_s3 reject templates with the same shape as the pool's rejects (contrast = floor / entity)
 N300_REJECT_SHAPES = {
     "u_count_brand_missing_floor": "a_count_brand (floor_not_in_building)",
     "u_total_btu_missing_floor": "a_total_btu (floor_not_in_building)",
@@ -329,7 +329,7 @@ def main():
     kinds.to_csv(OUT / "t_vector_error_kinds.csv", index=False)
     fig_nearmiss(kinds, len(nm))
 
-    # top-3 lexical near-miss: ข้อผิด vs ข้อถูก (เฉพาะ floor_not_in_building ของ Vector)
+    # top-3 lexical near-miss: wrong vs correct (Vector, floor_not_in_building only)
     lexrows = []
     for r in (1, 2, 3):
         for qid, qi in qinfo.items():
@@ -343,7 +343,7 @@ def main():
     t_lex = lx.groupby("correct").agg(n_rows=("query_id", "size"), top3_near_miss_rate=("top3_near_miss", "mean")).reset_index()
     t_lex.to_csv(OUT / "t_vector_top3_lexical.csv", index=False)
 
-    # paper: Vector บนข้อปฏิเสธของ paper (ไฟล์ 0731 always-vector หลังแก้ grading)
+    # paper: Vector on the paper's reject questions (0731 always-vector file after the grading fix)
     pv = pd.read_csv(OUT / "source/paper_fix/router_0731_rows_strict.csv", keep_default_na=False)
     pv = pv[(pv.Strategy == "always-vector") & (pv["Must Reject"].astype(str) == "True")]
     pv_fc = pv.assign(fc=paper_fc(pv)).groupby("Query ID").fc.mean()
@@ -443,7 +443,7 @@ def main():
             rows.append({"strategy": s, "destination": dest, "n_reject_rows": len(gg), "n_per_run": len(gg) / 3,
                          "ra": gg.fully_correct.mean(), "n_wrong_rows": int((gg.fully_correct < 1).sum())})
         wrong = g[g.must_reject & (g.fully_correct < 1)]
-        # oracle: ข้อปฏิเสธใช้ผล Hybrid รอบเดียวกัน ข้อตอบได้คงเส้นทางของ router
+        # oracle: reject questions take Hybrid from the same run, answerable ones keep the router's route
         hy = p4[p4.strategy == "hybrid"].set_index(["run_idx", "query_id"]).fully_correct
         g2 = g.copy()
         mask = g2.must_reject
@@ -681,7 +681,7 @@ def llm_router_split(traces, lat_tr):
                                    "prompt part = median difference of answer.prompt_tokens"})
     t_tok = pd.DataFrame(rows)
 
-    # latency (latency42 เท่านั้น: ไม่มีโหลด, อ้างอิง vector/hybrid ในรอบเดียวกัน)
+    # latency (latency42 only: no load, vector/hybrid reference from the same run)
     L = {t["query_id"]: t for t in lat_tr if t["strategy"] == "route_llm"}
     ref42 = {(t["strategy"], t["query_id"]): t for t in lat_tr if t["strategy"] in ("vector", "hybrid")}
     lr = []
@@ -744,7 +744,7 @@ def fig_nearmiss(kinds, n):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     k = kinds.copy()
-    for kind in ("near_miss_entity_suffix", "near_miss_entity_other_floor"):  # แสดงแท่ง 0 ให้เห็นว่าไม่มี
+    for kind in ("near_miss_entity_suffix", "near_miss_entity_other_floor"):  # show 0 bars to make the absence visible
         if kind not in set(k.diff_kind):
             k = pd.concat([k, pd.DataFrame([{"diff_kind": kind, "n_rows": 0, "n_questions": 0, "share_rows": 0.0,
                                              "label": KIND_LABEL[kind], "near_miss_entity": True}])])

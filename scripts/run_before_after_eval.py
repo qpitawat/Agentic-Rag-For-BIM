@@ -26,7 +26,7 @@ def arg(cmd, flag, default=""):
 def main():
     name, cmd = sys.argv[1], sys.argv[sys.argv.index("--") + 1:]
     if "python" in Path(cmd[0]).name.lower():
-        cmd[0] = sys.executable  # Windows ไม่หา exe แบบ relative จาก cwd
+        cmd[0] = sys.executable  # Windows does not find a relative exe from cwd
     d = OUT / name
     d.mkdir(parents=True, exist_ok=True)
     from bim_rag.evaluation.grading import GRADER_MODEL

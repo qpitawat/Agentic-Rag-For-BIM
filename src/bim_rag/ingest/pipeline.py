@@ -95,7 +95,7 @@ if __name__ == "__main__":
             files=my_files,
             workspace_id="chamchuri_01",
             workspace_dir=workspace_folder,
-            graph_method="decomposed",  # เปลี่ยนเป็น "consolidated" เพื่อ debug อีกแบบ
+            graph_method="decomposed",  # set to "consolidated" to debug the other method
         )
         print("\nเสร็จเรียบร้อย! ผลลัพธ์:")
         print(json.dumps(result, indent=2, ensure_ascii=False))

@@ -13,7 +13,7 @@ from bim_rag.config import REPORT_DIR  # noqa: E402
 sys.path.insert(0, str(SRC))
 OUT = REPORT_DIR / "p6"
 
-JSON_OF = {  # workspace → JSON ที่ ingest จริง
+JSON_OF = {  # workspace -> JSON that was actually ingested
     "chamchuri_01": "Data/Chamchuri/debug_json/unified_data.json",
     "chamchuri_01_v1": "Data/Chamchuri/archive/pre-planB_2026-10-01/debug_json/unified_data.json",
     "chamchuri_02": "Data/SyntheticCampus/chamchuri_02/debug_json/unified_data.json",
@@ -24,7 +24,7 @@ EXCEL_OF = {
     "chamchuri_02": "Data/SyntheticCampus/chamchuri_02/database_chamchuri_02.xlsx",
     "chamchuri_03": "Data/SyntheticCampus/chamchuri_03/database_chamchuri_03.xlsx",
 }
-STORES = {  # path → workspace ที่ store นี้แทน (ตาม campus.BUILDINGS / inventory.md)
+STORES = {  # path -> workspace this store stands for (per campus.BUILDINGS / inventory.md)
     "Data/Chamchuri/vector_store": "chamchuri_01 (paper, 19 ส.ค.)",
     "Data/Chamchuri/archive/pre-planB_2026-10-01/vector_store": "สำเนา paper store (archive)",
     "Data/Chamchuri/vector_store_postfix": "chamchuri_01 (model_multi)",

@@ -19,7 +19,7 @@ BUILDINGS = {
 
 TYPES = ["Factual", "Relational", "Multi-hop", "Aggregation", "Comparison", "Existence", "Lifecycle", "Cross-building"]
 
-# attribute ที่ไม่มีในข้อมูลของอาคารใดเลย (ใช้สร้าง item ที่ต้องปฏิเสธ) -> key ใน JSON ที่จะมีถ้าข้อมูลมีจริง
+# attributes no building has (used for reject items) -> the JSON key they would have if present
 MISSING_ATTRS = {
     "asset inventory number": ["เลขครุภัณฑ์", "asset_number", "inventory_number"],
     "serial number": ["serial_number", "serial"],
@@ -27,7 +27,7 @@ MISSING_ATTRS = {
     "warranty expiry date": ["warranty", "warranty_expiry"],
     "purchase price": ["price", "purchase_price"],
 }
-# ข้อมูลระดับชั้นที่ไม่มีในข้อมูล (ตรวจแล้วว่าไม่มีคำเหล่านี้ใน IFC/Excel), แนบกับคำถามที่ไม่มีอุปกรณ์หลัก
+# floor-level data not in the data (checked: none of these words in IFC/Excel), attached to questions without a main device
 FLOOR_MISSING_ATTRS = {
     "monthly electricity consumption": ["electricity consumption", "energy consumption"],
     "maximum occupancy": ["occupancy"],
@@ -35,7 +35,7 @@ FLOOR_MISSING_ATTRS = {
     "cleaning schedule": ["cleaning schedule"],
     "indoor air quality reading": ["air quality"],
 }
-# สิ่งที่ไม่มีในข้อมูลเลย (ตรวจแล้วว่าไม่มีคำเหล่านี้ใน IFC/Excel), ใช้กับคำถามนอกขอบเขต
+# things not in the data at all (checked: none of these words in IFC/Excel), for out-of-scope questions
 OUT_OF_SCOPE = {
     "Wi-Fi access point": ["wifi", "wi-fi", "access point"],
     "EV charger": ["ev charger"],
@@ -45,12 +45,12 @@ OUT_OF_SCOPE = {
     "water pipe valve": ["pipe", "valve"],
 }
 
-# ที่มาของสิ่งที่ไม่มีคำตอบ: natural = ช่องว่างจริงในข้อมูล, constructed = เราสร้างสิ่งที่ถามขึ้นเอง (รหัสหรือชั้นที่ไม่มีจริง)
+# why there is no answer: natural = a real gap in the data, constructed = we made up what is asked (fake code or floor)
 NO_ANSWER_SOURCE = {
-    "value_not_recorded": "natural",           # อุปกรณ์มีจริง attribute มีในข้อมูล แต่แถวนี้ค่าว่าง
-    "attribute_not_in_data": "natural",        # ไม่มีคอลัมน์นี้ในข้อมูลของอาคารใดเลย
+    "value_not_recorded": "natural",           # device exists and the attribute exists, but this row is empty
+    "attribute_not_in_data": "natural",        # no building has this column
     "floor_attribute_not_in_data": "natural",
-    "out_of_scope": "natural",                 # ข้อมูลไม่ครอบคลุมสิ่งนี้
+    "out_of_scope": "natural",                 # the data does not cover this
     "entity_not_exist": "constructed",
     "floor_not_in_building": "constructed",
 }

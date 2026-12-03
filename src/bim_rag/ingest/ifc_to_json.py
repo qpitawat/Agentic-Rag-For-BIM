@@ -12,23 +12,22 @@ from bim_rag.config import ROOT
 from bim_rag.ingest import ontology
 
 
-# หัวคอลัมน์ key ในไฟล์ Excel
+# key column headers in the Excel files
 KEY_COLUMN_HINTS = (
     "typemark", "type mark", "mark", "tag", "รหัส", "id", "code", "asset",
     "รหัสแอร์", "ชื่ออุปกรณ์", "เลขครุภัณฑ์", "ชื่อกล้อง", "เลขอุปกรณ์", "ชนิด"
 )
 
-# field ภายในที่ติดไปกับ row_data (ไม่ถูกเขียนลง Fused_ExcelData)
+# internal field carried with row_data (not written to Fused_ExcelData)
 ROW_ID_FIELD = "_row_id"
 ROW_TAG_FIELD = "_row_tag"
-ROW_ONLY_PREFIX = "__row__:"   # key ที่ใช้เก็บแถวที่ไม่มี key ไม่ซ้ำเลย, ไม่ใช้จับคู่กับ IFC
+ROW_ONLY_PREFIX = "__row__:"   # key prefix for rows with no unique key, never matched to IFC
 
 
 def _excel_fields(row_data: dict) -> dict:
     return {k: v for k, v in row_data.items() if not k.startswith("_")}
 
 
-# โหลด Excel
 def load_excel_specs(excel_path: str) -> dict:
     print("กำลังโหลด Excel: %s" % (excel_path,))
     t0 = time.monotonic()
@@ -36,7 +35,7 @@ def load_excel_specs(excel_path: str) -> dict:
     all_sheets = pd.read_excel(excel_path, sheet_name=None, dtype=str)
     specs = {}
     rows = []                 # (row_id, row_data, candidate keys)
-    key_rows = Counter()      # key -> จำนวนแถวที่มีค่านี้
+    key_rows = Counter()      # key -> number of rows with this value
     total_rows = 0
 
     for sheet_name, df in all_sheets.items():
@@ -44,7 +43,7 @@ def load_excel_specs(excel_path: str) -> dict:
         if df.empty:
             continue
 
-        # หาคอลัมน์ที่น่าจะเป็น key
+        # find the likely key columns
         key_cols = [
             col for col in df.columns
             if any(hint in col.lower() for hint in KEY_COLUMN_HINTS)
@@ -76,7 +75,7 @@ def load_excel_specs(excel_path: str) -> dict:
         row_data[ROW_TAG_FIELD] = (code_like or unique or keys or [row_id])[0]
         for key in unique:
             specs[key] = row_data
-        if not unique:  # แถวที่ไม่มี key ไม่ซ้ำเลย (เช่น โคมไฟ), ยังต้องเป็น standalone 1 แถว 1 element
+        if not unique:  # rows with no unique key (e.g. lights) still become standalone, 1 row = 1 element
             specs[ROW_ONLY_PREFIX + row_id] = row_data
 
     print(
@@ -104,7 +103,7 @@ def _get_ifc_properties(product) -> dict:
 
         for prop in getattr(pset, "HasProperties", []):
             if prop.is_a("IfcPropertySingleValue") and prop.NominalValue:
-                # จัดเก็บเป็น Key-Value ตรงๆ จะดีต่อ Vector Search มากกว่า
+                # plain key-value works better for vector search
                 properties[pset_name][prop.Name] = str(prop.NominalValue.wrappedValue)
 
     return properties
@@ -178,13 +177,13 @@ def parse_and_fuse_ifc(ifc_path: str, excel_specs: dict) -> list:
                 "excel_fused": False
             },
             "properties": _get_ifc_properties(product),
-            "relationships": [] # รวม Edges ไว้ที่เดียวสำหรับ Graph DB
+            "relationships": [] # all edges in one place for the graph DB
         }
 
-        # ส่วนเชื่อมโยงข้อมูล Excel
+        # Excel matching
         match_key = _find_excel_match(name, tag, element["properties"], excel_specs, precompiled)
         if match_key:
-            # สร้าง Pset ใหม่แยกออกมาสำหรับ Excel เพื่อไม่ให้ปนกับข้อมูล IFC ดั้งเดิม
+            # separate pset for Excel so it does not mix with the original IFC data
             element["properties"]["Fused_ExcelData"] = {}
             for k, v in _excel_fields(excel_specs[match_key]).items():
                 canonical_key = ontology.normalize_property_key(k)
@@ -239,13 +238,13 @@ def parse_and_fuse_ifc(ifc_path: str, excel_specs: dict) -> list:
     for row_data in excel_specs.values():
         if row_data[ROW_ID_FIELD] not in used_excel_rows:
             leftover_rows[row_data[ROW_ID_FIELD]] = row_data
-    leftover_keys = leftover_rows  # จำนวนสำหรับ log ด้านล่าง
+    leftover_keys = leftover_rows  # count for the log below
     if leftover_rows:
         print("พบ %d Excel rows ที่ไม่ match — สร้างเป็น Standalone element" % (len(leftover_rows),))
         for row_data in leftover_rows.values():
             key = row_data[ROW_TAG_FIELD]
 
-            # จัดกลุ่มให้เป็น Nested PropertySet เหมือนกับข้อมูลตัวปกติ
+            # nested property set, same as normal elements
             props = {"Fused_ExcelData": {}}
             for k, v in _excel_fields(row_data).items():
                 canonical_key = ontology.normalize_property_key(k)
@@ -256,9 +255,9 @@ def parse_and_fuse_ifc(ifc_path: str, excel_specs: dict) -> list:
                     props["Fused_ExcelData"]["ac_id"]
                 )
 
-            # ปรับโครงสร้างหลักให้มี metadata, properties, relationships เหมือนส่วนอื่น
+            # same metadata/properties/relationships layout as the rest
             standalone = {
-                # deterministic: แถวเดิม → global_id เดิมทุกครั้งที่รัน (เดิมใช้ uuid4 สุ่ม)
+                # deterministic: same row -> same global_id on every run (was a random uuid4)
                 "global_id": "ExcelOnly_" + hashlib.sha1(row_data[ROW_ID_FIELD].encode("utf-8")).hexdigest()[:12],
                 "metadata": {
                     "name": f"Standalone Data: {key}",
@@ -268,7 +267,7 @@ def parse_and_fuse_ifc(ifc_path: str, excel_specs: dict) -> list:
                     "excel_fused": True,
                 },
                 "properties": props,
-                "relationships": [] # ไม่มีเส้นความสัมพันธ์เชิงพื้นที่
+                "relationships": [] # no spatial relationships
             }
             elements.append(standalone)
 
@@ -289,10 +288,8 @@ def run(ifc_path: str, excel_paths: list, output_json_path: str) -> list:
     for excel_path in excel_paths:
         all_specs.update(load_excel_specs(excel_path))
 
-    # Parse IFC แล้วเชื่อม Excel
     elements = parse_and_fuse_ifc(ifc_path, all_specs)
 
-    # บันทึก JSON
     save_json(elements, output_json_path)
 
     return elements

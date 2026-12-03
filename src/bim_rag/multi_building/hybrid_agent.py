@@ -768,7 +768,7 @@ def hybrid_agent_node(state: dict) -> dict:
     vector_data = ""
     vector_hint = ""
     retrieved = []
-    # ค้นเฉพาะอาคารที่คำถามระบุชื่อ ถ้าระบุ, ค้นครั้งเดียวใน store รวม k ตัวรวมทุกอาคารที่มีใน store
+    # search only the buildings named in the question, if any; one search in the campus store, k shared across its buildings
     targets = buildings_named_in(query, workspace_ids)
     missing = [ws for ws in targets if not has_vector(ws)]
     found = [ws for ws in targets if ws not in missing]

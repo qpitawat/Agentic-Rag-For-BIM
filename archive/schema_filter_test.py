@@ -67,13 +67,13 @@ def _rebuild(live_values: str, keep_categories: set[str]) -> str:
     for line in live_values.split("\n"):
         if " values: " in line:
             cats_in_line = _line_categories(line)
-            # ถ้าเป็น property ที่ไม่ได้อยู่ใน 5 หมวดหมู่เป้าหมาย ให้เก็บไว้เลย (เช่น name, status)
+            # property outside the 5 target categories: always keep (e.g. name, status)
             if not cats_in_line:
                 kept_lines.append(line)
-            # ถ้าเป็น property ใน 5 หมวดหมู่เป้าหมาย จะเก็บไว้ก็ต่อเมื่อแมตช์กับ keep_categories
+            # property in the 5 target categories: keep only if it matches keep_categories
             elif cats_in_line & keep_categories:
                 kept_lines.append(line)
-            # กรณีที่เหลือคือ property อยู่ในหมวดหมู่ที่ต้องการกรองทิ้ง (ไม่นำใส่ kept_lines)
+            # otherwise the property is in a category to filter out (not added to kept_lines)
         else:
             kept_lines.append(line)
     return "\n".join(kept_lines)
@@ -271,7 +271,7 @@ if __name__ == "__main__":
     original_schema = ga.GRAPH_DB.schema
     live_values = ga._get_live_values(args.workspace_id)
 
-    # 1. จัดการสร้าง Filtered Schema ไว้สำหรับใช้งานตลอดทั้งสคริปต์
+    # 1. build the filtered schema once for the whole script
     filtered_schema_dict = filter_schema(ga.GRAPH_DB.structured_schema)
     filtered_schema_text = format_schema(filtered_schema_dict, is_enhanced=False)
 
@@ -285,7 +285,7 @@ if __name__ == "__main__":
         print("No queries to test. Check the ground-truth file path.")
         raise SystemExit(1)
 
-    # 2. แก้ไขส่ง filtered_schema_text เข้าไปเทสต์แทน original_schema
+    # 2. test with filtered_schema_text instead of the original schema
     results = run_evaluation(args.workspace_id, filtered_schema_text, live_values, cases)
 
     df = pd.DataFrame(results)

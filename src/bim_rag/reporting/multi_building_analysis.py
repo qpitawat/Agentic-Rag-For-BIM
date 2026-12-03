@@ -36,7 +36,7 @@ YES_RE = re.compile(r"\byes\b|there (?:is|are) (?!no\b)|\bserves\b|\bdoes serve\
 NO_RE = re.compile(r"\bno\b|there (?:is|are) no\b|\bnot\b|does not|doesn't|\bnone\b", re.I)
 
 
-# จัดแบบคำตอบ (deterministic)
+# classify the answer (deterministic)
 def mentions(ans, ws):
     return [m.start() for n in NAMES[ws] for m in re.finditer(re.escape(n), ans)]
 
@@ -46,7 +46,7 @@ def classify(ans: str, verdicts: dict) -> str:
     ans = str(ans or "")
     others = mentions(ans, "chamchuri_02") + mentions(ans, "chamchuri_03")
     if CLARIFY_RE.search(ans):
-        return "clarify_or_refuse"  # ถามกลับ (นับแยกใน is_clarify)
+        return "clarify_or_refuse"  # asks back (counted separately in is_clarify)
     if REFUSE_RE.search(ans) or (verdicts and all(v in ("declined", "missing") for v in verdicts.values()) and not others):
         return "clarify_or_refuse"
     if others:
@@ -105,7 +105,7 @@ def check_01(ans: str, items: list, whole_if_no_name=False):
     return all(item_ok(seg, i) for i in items)
 
 
-# โหลด
+# load
 def traces(pattern):
     out = []
     for f in sorted(MULTI.glob(pattern)):
@@ -167,7 +167,7 @@ def pq_rows_one(t):
             "latency_s": t.get("latency_s") or 0, "agent_error": int(str(t.get("answer", "")).startswith("Error"))}
 
 
-# สถิติ
+# statistics
 NUM = ["TP", "TN", "FP_wrong", "FP_extra", "FP_fabricated", "FN", "fully_correct", "refused_whole", "crag",
        "tokens_total", "latency_s", "agent_error"]
 
@@ -200,7 +200,7 @@ def main_table(D, rng, cfgs):
             point = {"fc": "fully_correct_pct", "ra": "ra", "f1": "f1_answerable"}
             for k, key in point.items():
                 row[f"{k}_ci_low"], row[f"{k}_ci_high"] = ci(bs[k])
-                if cfg != "s01":  # paired: ดัชนี bootstrap ชุดเดียวกับ {01}
+                if cfg != "s01":  # paired: same bootstrap indices as {01}
                     row[f"d_{k}"] = mt[key] - mb[key]
                     row[f"d_{k}_ci_low"], row[f"d_{k}_ci_high"] = ci(bs[k] - bb[k])
             rows.append(row)

@@ -12,7 +12,7 @@ from .common import BUILDINGS, NO_ANSWER_SOURCE, load_excel
 from .templates import TEMPLATES, attach_floor_attr, attach_missing_attr
 
 TRIES_PER_TEMPLATE = 25
-MAX_ROUNDS_WITHOUT_PAIR = 3  # รอบที่ไม่มีผู้สมัครเลยติดกันกี่รอบจึงถือว่าประเภทนั้นหมด
+MAX_ROUNDS_WITHOUT_PAIR = 3  # consecutive rounds without any candidate before the type counts as exhausted
 
 
 def attach_one(rng, qq, ws):

@@ -42,7 +42,7 @@ def paper_rule(d):
     d = d.copy()
 
     def one(q, m, a):
-        # สเปกเฟส 2/3: คำตอบว่างนับเป็นการปฏิเสธ (ไฟล์ paper ไม่มีคำตอบว่าง current มี 3 แถว)
+        # phase 2/3 spec: an empty answer counts as a refusal (paper files have none, current has 3 rows)
         if pd.isna(a) or not str(a).strip():
             return (0, 1, 0, 0, "empty_as_refusal") if m else (0, 0, 0, len(GT[q]["expected_claims"]), "empty_as_refusal")
         return regrade_row(q, m, a, "strict")
@@ -54,7 +54,7 @@ def paper_rule(d):
 
 def load_all():
     parts = []
-    # paper × paper_rule (ไฟล์ที่สร้างตัวเลข paper)
+    # paper x paper_rule (the files behind the paper numbers)
     for f in ("ablation_0820_rows_strict.csv", "router_0731_rows_strict.csv", "router_0805_rows_strict.csv"):
         x = std(pd.read_csv(FIX / f, keep_default_na=False), "paper", "paper_rule")
         x = x[~((f != "ablation_0820_rows_strict.csv") & x.strategy.isin(["vector", "hybrid"]))]
@@ -65,7 +65,7 @@ def load_all():
               "router_eval_20260805_233341_agentcol_llmgraded.xlsx"):
         x = std(pd.read_excel(rg / f, sheet_name="Results"), "paper", "llm")
         parts.append(x)
-    # current × llm และ × paper_rule
+    # current x llm and x paper_rule
     for r in (1, 2, 3):
         f = next((P3 / f"p3_cur_fb_run{r}").glob("graph_fallback_eval_*.xlsx"))
         x = std(pd.read_excel(f, sheet_name="Results"), "current", "llm", run=r)
@@ -151,7 +151,7 @@ def main():
     td = pd.DataFrame(diffs)
     td.to_csv(OUT / "t_before_after_diff.csv", index=False)
 
-    # grader agreement บนคำตอบเดียวกัน
+    # grader agreement on the same answers
     agree = []
     for sysname in ("paper", "current"):
         for s in STRATS:

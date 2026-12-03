@@ -18,7 +18,7 @@ from bim_rag.ingest import graph_consolidated  # noqa: E402
 DEFAULT_OUT_ROOT = SRC_DIR / "Data" / "SyntheticCampus"
 THAI_FLOOR_RE = re.compile(r"^ระดับพื้นชั้น\s*(\d+)$")
 AC_ID_RE = re.compile(r"^(ACU|FCU|AHU)-")
-# ไม่ใช่ชิ้นส่วนทางกายภาพที่ต้องหา storey (Excel-only หรือโครงสร้าง spatial เอง)
+# not physical parts that need a storey (Excel-only or spatial structure)
 NON_PHYSICAL = {"ExcelDataOnly", "IfcProject", "IfcSite", "IfcBuilding", "IfcBuildingStorey"}
 
 

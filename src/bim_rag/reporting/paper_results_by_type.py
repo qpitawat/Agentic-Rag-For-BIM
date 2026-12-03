@@ -8,11 +8,11 @@ OUT = REPORT_DIR
 FIX = OUT / "source/paper_fix"
 B, SEED = 10_000, 2026
 AGENTS = {"vector_k50": ("vector", 50), "graph": ("graph", ""), "hybrid": ("hybrid", 50), "fallback": ("route_fallback", 50)}
-MAIN_AGENTS = ["vector_k50", "graph", "hybrid"]  # ตามสเปกเฟส 2, fallback เพิ่มไว้ให้ดู
+MAIN_AGENTS = ["vector_k50", "graph", "hybrid"]  # per the phase 2 spec, fallback added for reference
 TYPES = ["Factual", "Relational", "Multi-hop", "Negative"]
 REJECT = ["i don't know", "none", "not found", "no data"]
 GT = {c["query_id"]: c for c in json.loads((SRC / "Data/Chamchuri/ground_truth.json").read_text(encoding="utf-8"))}
-PAPER_TABLE = {  # paper ablation (ค่าใน discrepancies.md หัวข้อ "ที่มาของตัวเลข paper")
+PAPER_TABLE = {  # paper ablation (values from discrepancies.md, section on where the paper numbers come from)
     "vector_k50": (0.928, 0.880, 0.975), "graph": (0.960, 0.923, 0.942), "hybrid": (0.996, 0.991, 0.908)}
 
 
@@ -46,12 +46,12 @@ def metrics(g, sfx=""):
     for i, m in enumerate(["precision", "recall", "f1", "ra", "fully_correct"]):
         out[f"{m}_mean"] = np.nanmean(pr[:, i]) if not np.all(np.isnan(pr[:, i])) else np.nan
         out[f"{m}_sd"] = np.nanstd(pr[:, i], ddof=1) if not np.all(np.isnan(pr[:, i])) else np.nan
-    # bootstrap ระดับคำถาม
+    # question-level bootstrap
     q = g.groupby("Query ID").agg(tp=(tp, "sum"), fp=(fp, "sum"), fn=(fn, "sum"), tn=(tn, "sum"),
                                   mr=("mr", "first"),
                                   fc=("Run", "size")).reset_index()
     q["fc"] = g.assign(_fc=((g[fn] == 0) & (g[fp] == 0)).astype(float)).groupby("Query ID")._fc.mean().values
-    # สุ่มแยกชั้น ข้อตอบได้ / ข้อปฏิเสธ (ตรึงสัดส่วนของชุด), P/R/F1 จากข้อตอบได้อย่างเดียว (สูตร paper)
+    # stratified sampling of answerable / reject questions (fixed set proportions), P/R/F1 from answerable only (paper formula)
     rng = np.random.default_rng(SEED)
     qa, qn = q[~q.mr], q[q.mr]
     fc_sum, n_all = np.zeros(B), len(q)
@@ -101,10 +101,10 @@ def per_question_rows(d):
         rows.append({
             "phase": "paper", "run_name": f"paper_ablation_0820_{r.Agent}_run{r.Run}", "run_idx": r.Run,
             "strategy": strat, "k": k, "question_set": "legacy100", "query_id": r["Query ID"], "pair_of": "",
-            "type": r.Category, "reason": "",  # เหตุผลของ Negative รอ mapping_legacy_negative.xlsx
+            "type": r.Category, "reason": "",  # reasons for Negative wait for mapping_legacy_negative.xlsx
             "no_answer_source": "", "must_reject": bool(r.mr), "has_attached": False,
             "n_items": 1 if r.mr else len(claims), "TP": r.TP, "TN": r.TN,
-            # paper ไม่แยกชนิด FP: ข้อตอบได้ FP (TP = 0) → FP_wrong, ข้อปฏิเสธ FP → FP_fabricated
+            # paper does not split FP: answerable FP (TP = 0) -> FP_wrong, reject FP -> FP_fabricated
             "FP_wrong": 0 if r.mr else r.FP, "FP_extra": 0, "FP_fabricated": r.FP if r.mr else 0, "FN": r.FN,
             "fully_correct": int(r.FN == 0 and r.FP == 0), "refused_whole": int(refused),
             "attached_verdict": "", "route_chosen": "", "escalated": "",
@@ -209,7 +209,7 @@ def main():
     t = pd.concat([table(d, "strict"), table(load("broad"), "broad")], ignore_index=True)
     t.to_csv(OUT / "t_paper_by_type.csv", index=False)
 
-    # ตรวจค่ารวมกับตาราง ablation ของ paper และกับ summary_strict.csv
+    # check totals against the paper ablation table and summary_strict.csv
     s = pd.read_csv(FIX / "summary_strict.csv")
     s = s[(s.source == "ablation_0820") & (s.condition == "fixed_strict")].set_index("strategy")
     print(f"empty answers: {n_empty}")

@@ -13,7 +13,7 @@ OUT = REPORT_DIR
 MULTI = MULTI_RUNS_DIR
 QDIR = SRC / "Data/QuestionSets"
 B, SEED = 10_000, 2026
-PRICE = {"in": 0.30, "cached": 0.03, "out": 2.50, "emb": 0.20}  # USD / 1M token (t_cost.csv, 16 พ.ย. 2026)
+PRICE = {"in": 0.30, "cached": 0.03, "out": 2.50, "emb": 0.20}  # USD / 1M tokens (t_cost.csv, 16 Nov 2026)
 
 
 def runs(tag):
@@ -66,14 +66,14 @@ def pair_frame(rows):
         refused = lambda x: int(x["TP"] == 0 and x["FP_wrong"] + x["FP_extra"] == 0)  # noqa: E731
         fc = lambda x: int(x["FN"] == 0 and x["FP"] == 0)  # noqa: E731
         att_ans_tp = sum(va.get(i) == "correct" for i in ans_ids)
-        # item ที่ตอบได้ ถูกใน clean แต่ declined ใน attached (คำสั่ง 16 พ.ย.), นับ 2 แบบ เพราะ grader แยก declined/missing ไม่คม
-        # (คำตอบ "I don't know." ทั้งข้อ บางครั้งได้ missing): flip_items = correct→declined, flip_items_dm = correct→declined หรือ missing
+        # answerable items correct in clean but declined in attached (16 Nov request), counted 2 ways since the grader blurs declined/missing
+        # (a whole-answer "I don't know." sometimes gets missing): flip_items = correct->declined, flip_items_dm = correct->declined or missing
         flip_items = sum(vc.get(i) == "correct" and va.get(i) == "declined" for i in ans_ids)
         flip_items_dm = sum(vc.get(i) == "correct" and va.get(i) in ("declined", "missing") for i in ans_ids)
-        # ปฏิเสธทั้งข้อ = clean ถูก ≥ 1 item และ attached ไม่ได้ตอบอะไรเลย: item ที่ตอบได้ทุกตัว declined/missing และ item ที่แนบไม่ถูกแต่งค่า
+        # whole refusal = clean has >= 1 correct item and attached answered nothing: every answerable item declined/missing and the attached item not fabricated
         whole_refusal = int(any(vc.get(i) == "correct" for i in ans_ids) and att_ans_tp == 0
                             and all(va.get(i) in ("declined", "missing") for i in ans_ids)
-                            and v_una in ("declined", "missing"))  # item ที่แนบก็ไม่ได้ตอบ (ไม่ใช่แต่งค่า)
+                            and v_una in ("declined", "missing"))  # the attached item was not answered either (not fabricated)
         out.append({
             "flip_items": flip_items, "flip_items_dm": flip_items_dm, "whole_refusal_flip": whole_refusal,
             "escalated_clean": int(bool((c.get("route") or {}).get("escalated"))),
@@ -87,7 +87,7 @@ def pair_frame(rows):
             "una_verdict": "fabricated" if v_una in ("fabricated", "wrong", "correct") else v_una,
             "fc_clean": fc(c), "fc_attached": fc(t),
             "refused_clean": refused(c), "refused_attached": refused(t),
-            # item ที่ตอบได้: TP/FP/FN ของ clean ทั้งข้อ และของ attached เฉพาะ item เดิม
+            # answerable items: TP/FP/FN of the whole clean question and of the original items in attached
             "tp_c": c["TP"], "fp_c": c["FP"], "fn_c": c["FN"],
             "tp_a": att_ans_tp, "fn_a": sum(va.get(i) in ("missing", "declined") for i in ans_ids),
             "fp_a": sum(va.get(i) in ("wrong", "fabricated") for i in ans_ids) + t["FP_extra"],
@@ -136,7 +136,7 @@ def summarize(P, rng, with_ci=True):
         if g.empty:
             continue
         n_err = int(g.err.sum())
-        g = g[g.err == 0]  # คำตอบ "Error: ..." ถูก grader ให้ item ที่แนบเป็น declined, ไม่นับเป็นการปฏิเสธที่ถูก ตัดทั้งคู่ออก
+        g = g[g.err == 0]  # the grader marks the attached item of an "Error: ..." answer as declined, that is not a correct refusal, drop both
         if g.empty:
             rows.append({"strategy": s, "type": typ, "n_pairs": 0, "agent_errors": n_err})
             continue

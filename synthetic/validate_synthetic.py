@@ -48,7 +48,7 @@ def main():
     def check(name, ok, detail=""):
         checks.append({"check": name, "result": "PASS" if ok else "FAIL", "detail": detail})
 
-    # ไฟล์ต้นฉบับไม่ถูกแก้
+    # source files unchanged
     import hashlib
     h = hashlib.sha256(open(SRC_DIR / log["source_excel"]["path"], "rb").read()).hexdigest()
     check("Excel ต้นฉบับไม่ถูกแก้ไข (SHA256 ตรงกับ log)", h == log["source_excel"]["sha256"], h)
@@ -69,7 +69,7 @@ def main():
         link_bad = [f"{i}→{l}" for i, l, f in zip(ids, y[link_col], y["ชั้น"]) if l in floor_of and floor_of[l] != f]
         check(f"[{sheet}] ทุกเครื่องอยู่ชั้นเดียวกับ ACU ที่ผูกอยู่", not link_bad, ", ".join(link_bad[:10]))
 
-        # ความสัมพันธ์ indoor↔outdoor เดิมถูกคงไว้: คู่ (unit, link) ต้นฉบับ แปลงผ่าน mapping แล้วต้องเจอในไฟล์ใหม่
+        # original indoor<->outdoor links kept: each source (unit, link) pair, mapped, must exist in the new file
         m = mapping[mapping["sheet"] == sheet]
         id_map = dict(zip(m["old_id"], m["new_id"]))
         grp_map = dict(zip(m["system_group_old"], m["system_group_new"]))
@@ -85,7 +85,7 @@ def main():
                 lost.append(f"{i}→{l}")
         check(f"[{sheet}] ความสัมพันธ์ indoor↔outdoor เดิมครบทุกคู่ (ผ่าน id_mapping)", not lost, ", ".join(lost[:10]))
 
-        # สเปกไม่เปลี่ยน: multiset ของสเปกเท่ากับต้นฉบับ (ลบส่วนที่ถูกตัดชั้น)
+        # specs unchanged: spec multiset equals the source (minus the removed floors)
         spec_cols = [c for c in SPEC_COLS if c in s.columns]
         src_specs = Counter(map(tuple, s[spec_cols].values.tolist()))
         if max_floor:
@@ -105,7 +105,7 @@ def main():
         moved = (m["old_floor"] != m["new_floor"]).sum()
         check(f"[{sheet}] มีการสุ่มย้ายจริง", moved > 0, f"ย้ายชั้น {moved}/{len(m)} เครื่อง")
 
-    # ชีตอื่นที่ไม่ใช่ AC
+    # sheets other than AC
     for sheet in src:
         if sheet in AC_SHEETS:
             continue
@@ -127,7 +127,7 @@ def main():
                   y.drop(columns=["ลำดับ"], errors="ignore").reset_index(drop=True)),
               f"คาด {len(expect)} แถว ได้ {len(y)} แถว")
 
-    # ตาราง AC ต่อชั้น ต้นฉบับ vs จำลอง
+    # AC table per floor, source vs synthetic
     def ac_table(book):
         rows = []
         for sheet in AC_SHEETS:
@@ -137,7 +137,7 @@ def main():
                 rows.append({"floor": r["ชั้น"], "role": "outdoor" if m and m.group(1) == "ACU" else "indoor",
                              "btu": pd.to_numeric(r["BTU"], errors="coerce")})
         d = pd.DataFrame(rows)
-        # นับด้วย size (ไม่ใช่ count ของ btu), บางเครื่องไม่มีค่า BTU แต่ยังเป็นเครื่องจริง
+        # count with size (not count of btu), some units have no BTU but are real units
         t = d.pivot_table(index="floor", columns="role", values="btu", aggfunc="size", fill_value=0)
         t["indoor_btu"] = d[d.role == "indoor"].groupby("floor")["btu"].sum()
         return t.fillna(0)

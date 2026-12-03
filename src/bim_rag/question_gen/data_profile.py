@@ -13,7 +13,7 @@ from bim_rag.config import ENV_FILE, RESULTS_DIR
 from .common import BUILDINGS
 from .verify import jfloor
 
-# attribute ที่คำถามถามได้ต่อหมวด (key ใน Fused_ExcelData)
+# askable attributes per category (keys in Fused_ExcelData)
 ASKABLE = {
     "AC_Split": ["brand", "cooling_capacity_btu", "refrigerant_type", "specification", "installation_year", "floor", "acu_id"],
     "AC_VRV": ["brand", "cooling_capacity_btu", "refrigerant_type", "specification", "installation_year", "floor", "linked_unit"],
@@ -54,7 +54,7 @@ def profile_data(ws, rng, samples=2000):
             filled = sum(not blank(r.get(k, "")) for r in rs)
             comp.append({"workspace": ws, "category": cat, "field": k, "rows": len(rs), "filled": filled,
                          "filled_%": round(100 * filled / len(rs), 1), "askable": k in ASKABLE.get(cat, [])})
-    # วิธีย้อนกลับ: สุ่ม (อุปกรณ์, attribute ที่ถามได้) แบบสม่ำเสมอทั้งอาคาร
+    # fallback: sample (device, askable attribute) uniformly over the building
     pool = [(cat, r) for cat, rs in rows.items() if cat in ASKABLE for r in rs]
     miss, by_cat = 0, Counter()
     for _ in range(samples):
@@ -65,7 +65,7 @@ def profile_data(ws, rng, samples=2000):
             by_cat[cat] += 1
     out["natural_missing_rate"] = round(miss / samples, 3)
     out["natural_missing_by_category"] = dict(by_cat)
-    # ชั้น × ชนิดอุปกรณ์ที่ไม่มีอุปกรณ์เลย -> คำตอบ "ไม่มี / 0" (เป็นคำตอบจริง ไม่ใช่ข้อมูลหาย)
+    # floor x device type with no devices -> answer "none / 0" (a real answer, not missing data)
     floors_by_cat = {cat: {jfloor(r.get("floor")) for r in rs} - {None} for cat, rs in rows.items()}
     groups = {"AC indoor": [r for c in ("AC_Split", "AC_VRV") for r in rows[c] if r.get("hvac_unit_role") == "indoor"],
               "Camera": [r for r in rows["CCTV"] if r.get("equipment_name") == "Camera"],

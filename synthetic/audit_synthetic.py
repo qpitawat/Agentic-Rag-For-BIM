@@ -261,7 +261,7 @@ def main():
         tc = {r["t"]: r["c"] for r in q("MATCH (n {workspace_id:$w}) RETURN n.ifc_type AS t, count(*) AS c", w=ws)}
         tc1 = {r["t"]: r["c"] for r in q("MATCH (n {workspace_id:'chamchuri_01'}) RETURN n.ifc_type AS t, count(*) AS c")}
         jc = Counter(e["metadata"]["ifc_type"] for e in js)
-        jc["IfcProject"] = jc.get("IfcProject", 0) + 1  # Project node สร้างจาก spatial tree ของ IFC (ไม่อยู่ใน JSON เพราะไม่ใช่ IfcProduct)
+        jc["IfcProject"] = jc.get("IfcProject", 0) + 1  # the Project node comes from the IFC spatial tree (not in the JSON, it is not an IfcProduct)
         diff_json = {t: (jc.get(t, 0), tc.get(t, 0)) for t in set(jc) | set(tc) if jc.get(t, 0) != tc.get(t, 0)}
         rec("D1", "Graph", ws, "จำนวน node ต่อ ifc_type ใน graph = ใน JSON (+1 IfcProject จาก spatial tree)", ok(not diff_json), diff_json)
         if not maxf:

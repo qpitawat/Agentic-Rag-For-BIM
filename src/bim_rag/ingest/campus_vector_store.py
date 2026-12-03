@@ -139,7 +139,7 @@ class CampusStore:
         key = tuple(sorted(set(workspace_ids)))
         if key not in self._sel:
             ids = self.ids_of(key)
-            self._sel[key] = (faiss.IDSelectorBatch(ids), ids)  # เก็บ ids ไว้คู่กัน กัน array ถูกเก็บกวาดขณะ selector ยังใช้
+            self._sel[key] = (faiss.IDSelectorBatch(ids), ids)  # keep ids alongside so the array is not garbage-collected while the selector uses it
         return self._sel[key][0]
 
     def search(self, qvec, workspace_ids, k: int) -> list:

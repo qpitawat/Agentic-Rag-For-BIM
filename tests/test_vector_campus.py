@@ -28,7 +28,7 @@ def check(name, ok, detail=""):
     print(f"{'✓' if ok else '✗'} {name}" + (f": {detail}" if detail else ""), flush=True)
 
 
-class NoEmbed:  # LangChain FAISS.load_local ต้องมี embeddings, ห้ามเรียกจริง
+class NoEmbed:  # LangChain FAISS.load_local needs embeddings, must not call them
     def embed_query(self, t):
         raise RuntimeError("ห้ามเรียก embedding ใน test")
 
@@ -87,7 +87,7 @@ def main():
             for q in qs:
                 q1 = q.reshape(1, -1)
                 Ds, Is = sidx.search(q1, k)
-                got = cs.search(q1, [ws], k)  # ทางที่ agent ใช้ (คืน Document)
+                got = cs.search(q1, [ws], k)  # the path the agent uses (returns Documents)
                 Dm, Im = cs.index.search(q1, k, params=faiss.SearchParameters(sel=cs._selector([ws])))
                 ok = np.array_equal(Im[0] - start, Is[0]) and np.array_equal(Dm[0], Ds[0]) and \
                     [d.page_content for _, d, _ in got] == [docs[j].page_content for j in Is[0]] and all(w == ws for w, _, _ in got)

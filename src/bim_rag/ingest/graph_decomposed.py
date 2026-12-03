@@ -54,8 +54,8 @@ def build_graph_decomposed(elements: list, workspace_id: str) -> None:
 
             brick = el.get("brick_class", "")
 
-            # Asset node หลัก
-            # ifc_type เก็บไว้เป็น reference, brick_class ใช้ query
+            # main Asset node
+            # ifc_type is kept for reference, queries use brick_class
             session.run(
                 """
                 MERGE (a:Asset {global_id: $gid, workspace_id: $wid})
@@ -86,8 +86,8 @@ def build_graph_decomposed(elements: list, workspace_id: str) -> None:
                     gid=gid, wid=wid, val=el["tag"],
                 )
 
-            # Property nodes, ทุก property ใช้ HAS_PROPERTY เหมือนกัน
-            # source บน edge บอกว่ามาจาก ifc หรือ excel
+            # Property nodes, all through HAS_PROPERTY
+            # source on the edge says ifc or excel
             for prop_key, prop_data in el["properties"].items():
                 source = "ifc" if prop_data["relation_type"].startswith("IFC") else "excel"
                 session.run(

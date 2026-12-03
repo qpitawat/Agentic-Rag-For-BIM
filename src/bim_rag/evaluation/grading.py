@@ -142,7 +142,7 @@ if os.name == "nt":
         os.lseek(fd, 0, 0)
         while True:
             try:
-                msvcrt.locking(fd, msvcrt.LK_LOCK, 1)  # รอได้ ~10 วินาทีต่อครั้ง แล้ว OSError → ลองใหม่
+                msvcrt.locking(fd, msvcrt.LK_LOCK, 1)  # waits ~10 s per try, then OSError -> retry
                 return
             except OSError:
                 continue
@@ -267,7 +267,7 @@ anchor entity from the question, or context it merely mentions. Otherwise [].
 Judge only what the answer says; do not use outside knowledge."""
 
 _ITEMS_PROMPT_VERSION = hashlib.sha256(_ITEMS_PROMPT.encode("utf-8")).hexdigest()[:12]
-ITEMS_GRADER_VERSION = _ITEMS_PROMPT_VERSION  # แยก cache ตามเวอร์ชัน: ผลของ prompt เก่ายังอยู่ใน cache ไม่ถูกทับ
+ITEMS_GRADER_VERSION = _ITEMS_PROMPT_VERSION  # cache per version: results of the old prompt stay in the cache and are not overwritten
 _REASON_TEXT = {
     "floor_not_in_building": "floor does not exist",
     "entity_not_exist": "device does not exist",
@@ -283,7 +283,7 @@ def _get_items_llm():
     global _items_llm
     if _items_llm is None:
         from langchain_google_genai import ChatGoogleGenerativeAI
-        _items_llm = ChatGoogleGenerativeAI(model=GRADER_MODEL, temperature=0, max_output_tokens=4096,  # กันการวน \\t ไม่จบ
+        _items_llm = ChatGoogleGenerativeAI(model=GRADER_MODEL, temperature=0, max_output_tokens=4096,  # stops endless \t loops
                                             google_api_key=os.getenv("Gemini_key")).with_structured_output(_ItemsGrade)
     return _items_llm
 
@@ -322,8 +322,8 @@ def check_items_llm(question: str, items: list, actual_answer: str, list_answer:
         prompt = _ITEMS_PROMPT.format(question=question, list_answer="yes" if list_answer else "no",
                                       items=_items_text(items), answer=actual_answer)
         last = None
-        # Gemini บางครั้งส่ง JSON เสียตอน quote คำตอบลง evidence (วน \\t ไม่จบ) และ temperature 0 ทำให้ลองซ้ำได้ผลเดิม
-        # ครั้งถัดไปจึงสั่งเว้น evidence ว่าง คำตัดสินไม่ได้ใช้ evidence ตรงๆ ยกเว้นตรวจค่าส่วนเกินของคำถามแบบรายการ
+        # Gemini sometimes breaks the JSON when quoting the answer into evidence (endless \t), and temperature 0 repeats it on retry,
+        # so later tries ask for empty evidence; the verdict does not use evidence except to check extras in list questions
         for attempt in range(3):
             try:
                 out = _get_items_llm().invoke(prompt if attempt == 0 else prompt + "\n\nIMPORTANT: set every evidence field to an empty string.")
@@ -343,11 +343,11 @@ def check_items_llm(question: str, items: list, actual_answer: str, list_answer:
     extras = [str(x).strip().lower() for x in grade["extra_values"]]
     members_all = [it["value"] for it in items if it["kind"] == "answerable" and it["value"] not in ("Yes", "No")]
     if members_all and not any(_CODE.fullmatch(m) for m in members_all):
-        # เฉลยไม่ใช่รหัส (เช่น ยี่ห้อ), รหัสอุปกรณ์ที่คำตอบพูดถึงเป็นข้อมูลประกอบ ไม่ใช่ค่าส่วนเกินของคำตอบ
+        # non-code expected values (e.g. brands): device codes in the answer are context, not extra values
         extras = [x for x in extras if not _CODE.fullmatch(x.upper()) and not _CODE.fullmatch(x)]
     n_extra = len(set(extras))
-    # รายการที่เป็นรหัสอุปกรณ์ (FCU-3-02/3, CEN88-CAM-7A-03, ...): นับค่าส่วนเกินด้วยโค้ด, ดึงรหัสทุกตัวในคำตอบ
-    # ที่ไม่ใช่รหัสในเฉลยและไม่ใช่รหัสที่คำถามอ้างถึง (แน่นอนกว่าให้ LLM นับ ซึ่งบางครั้งนับขาด)
+    # list of device codes (FCU-3-02/3, CEN88-CAM-7A-03, ...): count extras in code, take every code in the answer
+    # that is not in the expected answer or named in the question (more reliable than the LLM, which sometimes misses some)
     members = [it["value"] for it in items if it["kind"] == "answerable" and it["value"] not in ("Yes", "No")]
     code_mode = bool(list_answer and members and all(_CODE.fullmatch(m) for m in members))
     if code_mode:
@@ -360,8 +360,8 @@ def check_items_llm(question: str, items: list, actual_answer: str, list_answer:
     for it in items:
         v = grade["items"][it["id"]]
         o = _OUTCOME[it["kind"]][v["verdict"]]
-        # คำถามแบบรายการ: สมาชิกในเฉลยที่ "ตอบผิด" = ไม่มีค่าที่ถูก (FN) + ค่าที่ใส่มาแทนเป็นส่วนเกิน (FP)
-        # ทำให้นับเหมือนกันทุกครั้ง ไม่ว่า LLM จะเรียกว่า wrong หรือ missing + extra
+        # list question: an expected member answered wrong = missing correct value (FN) + the substitute is an extra (FP)
+        # so the count is the same whether the LLM calls it wrong or missing + extra
         if list_answer and it["kind"] == "answerable" and it["value"] not in ("Yes", "No") and v["verdict"] == "wrong":
             o = "FN"
             ev = v["evidence"].strip().lower()
@@ -388,14 +388,14 @@ def answer_metrics(g: pd.DataFrame) -> dict:
     reject = g["Must Reject"].astype(bool)
     correct = fully_correct_mask(g)
     wrong_or_extra = g["FP (wrong)"] + g["FP (extra)"]
-    refused = ~reject & (g["TP"] == 0) & (wrong_or_extra == 0)  # ตอบได้ แต่ไม่ให้ค่าเลยสักตัว และไม่ได้ตอบผิด
+    refused = ~reject & (g["TP"] == 0) & (wrong_or_extra == 0)  # answerable, but gave no value at all and nothing wrong
 
     tp, fn = int(g.loc[~reject, "TP"].sum()), int(g.loc[~reject, "FN"].sum())
-    fp = int(wrong_or_extra[~reject].sum())  # ไม่รวม FP แต่งข้อมูล เพราะเป็น item ที่ไม่มีคำตอบ
+    fp = int(wrong_or_extra[~reject].sum())  # excludes fabricated FP, those are unanswerable items
     precision, recall = _ratio(tp, tp + fp), _ratio(tp, tp + fn)
     f1 = float("nan") if tp + fp == 0 or tp + fn == 0 else _ratio(2 * precision * recall, precision + recall) if tp else 0.0
 
-    # item ไม่มีคำตอบในข้อที่ตอบได้ (ส่วนใหญ่คือข้อแนบท้าย): Refusal Accuracy และ P/R/F1 ไม่ได้วัดส่วนนี้
+    # unanswerable items inside answerable questions (mostly attached ones): Refusal Accuracy and P/R/F1 do not measure these
     partial_tn, partial_fp = int(g.loc[~reject, "TN"].sum()), int(g.loc[~reject, "FP (fabricated)"].sum())
 
     n_pairs = n_pairs_ok = 0

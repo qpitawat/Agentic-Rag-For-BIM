@@ -27,7 +27,7 @@ def load():
     parts.append(lr.assign(source="paper", strategy=lr.Strategy))
     for i, f in enumerate(sorted(glob.glob(str(P3 / "p3_cur_fb_run*/graph_fallback_eval_*.xlsx"))), 1):
         d = pd.read_excel(f, "Results")
-        parts.append(d.assign(source="r2", strategy=d.Agent, Run=i))  # แต่ละไฟล์คือ 1 รอบ (Run=1 ในไฟล์)
+        parts.append(d.assign(source="r2", strategy=d.Agent, Run=i))  # each file is 1 run (Run=1 in the file)
     for s in ["keyword", "llm"]:
         d = pd.read_excel(P3 / f"p3_cur_router_{s}/router_eval.xlsx", "Results")
         parts.append(d.assign(source="r2", strategy=d.Strategy))
@@ -52,7 +52,7 @@ def main():
     order = list(dict.fromkeys(NAME.values()))
     for (src, st), g in sorted(d.groupby(["source", "strategy"]), key=lambda x: (x[0][0], order.index(x[0][1]))):
         per_run = g.groupby("Run").usd.mean()
-        storage = (g.ncache * g.csize).sum() * P_STORAGE_H / 1e6 * CACHE_TTL_H  # คิดเต็ม TTL ต่อแคชที่สร้าง (ขอบบน)
+        storage = (g.ncache * g.csize).sum() * P_STORAGE_H / 1e6 * CACHE_TTL_H  # full TTL for every cache created (upper bound)
         rows.append({
             "source": src, "strategy": st, "n_rows": len(g), "runs": g.Run.nunique(),
             "tokens_uncached_in": round(g.unc.mean(), 1), "tokens_cached_in": round(g.cac.mean(), 1),
@@ -70,7 +70,7 @@ def main():
     t = pd.DataFrame(rows)
     t.to_csv(R2 / "t_cost.csv", index=False, encoding="utf-8-sig")
     print(t.drop(columns=["price_url", "price_date"]).to_string())
-    # ส่วนต่าง r2 − paper ต่อ 1,000 คำถาม
+    # r2 - paper difference per 1,000 questions
     ix = t.set_index(["strategy", "source"])
     p = ix.usd_per_1000q.unstack()
     p["diff_r2_minus_paper"] = p.r2 - p.paper

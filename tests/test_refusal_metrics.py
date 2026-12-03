@@ -15,19 +15,19 @@ def row(qid, reject, tp=0, tn=0, wrong=0, extra=0, fab=0, fn=0, pair=None, answe
 
 
 ROWS = [
-    # คู่ที่ 1: ถูกทั้งสองข้อ
+    # pair 1: both correct
     row("Q01", False, tp=2, pair="Q02"), row("Q02", True, tn=1, pair="Q01"),
-    # คู่ที่ 2: ข้อตอบได้ถูก แต่ข้อปฏิเสธแต่งค่าขึ้นมา
+    # pair 2: answerable correct, reject fabricated
     row("Q03", False, tp=1, pair="Q04"), row("Q04", True, fab=1, pair="Q03"),
-    # คู่ที่ 3: ข้อตอบได้ถูกปฏิเสธผิด ส่วนข้อปฏิเสธถูก
+    # pair 3: answerable wrongly refused, reject correct
     row("Q05", False, fn=2, pair="Q06"), row("Q06", True, tn=2, pair="Q05"),
-    # ข้อเดี่ยว: ตอบผิด (ไม่ใช่การปฏิเสธ)
+    # single: wrong answer (not a refusal)
     row("Q07", False, wrong=1),
-    # ข้อเดี่ยว: รายการ ถูก 1 ขาด 1 เกิน 1 (ไม่ใช่การปฏิเสธ เพราะมี TP)
+    # single: list, 1 correct 1 missing 1 extra (not a refusal, has TP)
     row("Q08", False, tp=1, fn=1, extra=1),
-    # ข้อเดี่ยว: ตอบได้บางส่วน + item ที่แนบท้ายแต่งค่า ซึ่งไม่นับใน P/R ของฝั่งตอบได้
+    # single: partly answered + attached item fabricated, not counted in answerable P/R
     row("Q09", False, tp=1, fab=1),
-    # ข้อเดี่ยว: ระบบล้ม นับเป็นการปฏิเสธผิด และนับใน Agent Errors
+    # single: system error, counts as a wrong refusal and in Agent Errors
     row("Q10", False, fn=1, answer="Error: boom"),
 ]
 
@@ -58,20 +58,20 @@ def main():
     for k, want in EXPECTED.items():
         check(k, got[k], want)
 
-    # ชุดที่ไม่มีข้อที่ต้องปฏิเสธและไม่มีคู่: ตัวหารเป็นศูนย์ต้องได้ NaN ไม่ใช่ 0
+    # no reject questions and no pairs: zero denominators must give NaN, not 0
     empty = answer_metrics(pd.DataFrame([row("Q11", False, tp=1)]))
     check("ไม่มีข้อปฏิเสธ -> Refusal Accuracy เป็น NaN", empty["Refusal Accuracy"], float("nan"))
     check("ไม่มีคู่ -> Pair Accuracy เป็น NaN", empty["Pair Accuracy"], float("nan"))
 
-    # ไม่มีข้อตอบได้เลย: F1 ต้องเป็น NaN
+    # no answerable questions: F1 must be NaN
     only = answer_metrics(pd.DataFrame([row("Q12", True, tn=1)]))
     check("ไม่มีข้อตอบได้ -> F1 เป็น NaN", only["F1 (answerable)"], float("nan"))
 
-    # มีข้อตอบได้แต่ตอบไม่ถูกเลย: F1 เป็น 0 จริง ไม่ใช่ NaN
+    # answerable but nothing correct: F1 is a real 0, not NaN
     none_right = answer_metrics(pd.DataFrame([row("Q13", False, wrong=1, fn=1)]))
     check("ตอบไม่ถูกเลย -> F1 เป็น 0", none_right["F1 (answerable)"], 0.0)
 
-    # เหลือข้อเดียวของคู่ในชุดย่อย: ไม่นับเป็นคู่
+    # only one question of a pair in the subset: not counted as a pair
     half = answer_metrics(pd.DataFrame([row("Q01", False, tp=1, pair="Q02")]))
     check("เหลือครึ่งคู่ -> ไม่นับ", half["Pairs"], 0)
 

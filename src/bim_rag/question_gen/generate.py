@@ -13,12 +13,12 @@ from bim_rag.config import QUESTION_SETS_DIR
 from .common import BUILDINGS, NO_ANSWER_SOURCE, TYPES, load_excel
 from .templates import CONTRAST, NO_CONTRAST, TEMPLATES, attach_any, make_contrast
 
-# template ที่คำตอบมีได้ไม่กี่แบบ: เปลี่ยนแค่ชั้นแต่คำตอบเหมือนเดิม = ทดสอบเรื่องเดียวกันซ้ำ → ให้คำตอบเดียวกันได้ครั้งเดียว
+# templates with few possible answers: changing only the floor gives the same answer = same test again, so each answer is used once
 ANSWER_LIMITED = {"x_buildings_with_floor", "u_cross_missing_floor", "u_total_btu_missing_floor", "u_out_of_scope",
                   "u_cross_total_missing_floor"}
-# จำนวนครั้งที่ลองสุ่มต่อ template ก่อนถือว่า template นั้นหมดคำถามที่ไม่ซ้ำ (สำหรับช่องนี้)
+# tries per template before treating it as out of unique questions (for this cell)
 TRIES_PER_TEMPLATE = 25
-# โหมด --balanced ไม่ใช้ template ที่ "ต้องปฏิเสธ" เพียงบางส่วน เพราะจะทำให้จำนวนข้อที่ต้องปฏิเสธทั้งข้อต่อช่องไม่ตรงแผน
+# --balanced skips partially-unanswerable templates, they would throw off the planned count of fully rejected questions per cell
 PARTIAL_UNA = {"u_compare_missing_floor"}
 CROSS = "Cross-building"
 
@@ -138,15 +138,15 @@ def main():
                          "ดู question_gen/mixed_pairs.py")
     ap.add_argument("--mixed-smoke", type=int, default=1, help="ชุด <out>_smoke = คู่ลำดับ 1..k ต่อประเภท (ค่าเริ่มต้น 1)")
     args = ap.parse_args()
-    if args.mixed_pairs:  # โหมดแยก ไม่ผ่านเส้นทางเดิม
+    if args.mixed_pairs:  # separate mode, does not go through the old path
         from .mixed_pairs import run as mixed_run
         return mixed_run(args, (canon_params, norm_text, sha, cell_table, question_counts, no_answer_breakdown, ANSWER_LIMITED))
-    if args.sweep_pool:  # โหมดแยก ไม่ผ่านเส้นทางเดิม ชุดเก่าจึงสร้างซ้ำได้เหมือนเดิม
+    if args.sweep_pool:  # separate mode, does not go through the old path, so old sets still regenerate the same
         from .sweep_pool import run as sweep_run
         return sweep_run(args, (canon_params, norm_text, sha, cell_table, question_counts, no_answer_breakdown, ANSWER_LIMITED))
     nested = sorted(float(x) for x in args.nested_shares.split(",")) if args.nested_shares else None
     assert not nested or nested[-1] <= 0.5, "--nested-shares เกิน 0.50 ไม่ได้ เพราะข้อปฏิเสธจะมากกว่าข้อที่ตอบได้"
-    # นิยามใหม่: สองตัวเลขแยกกันและนับจากทั้งชุด ใช้เมื่อระบุเอง หรือใช้ --paired โดยไม่ได้ระบุตัวเลือกแบบเดิม
+    # new definition: two separate shares counted over the whole set, used when given or with --paired without the old options
     new_shares = (nested is not None or args.full_reject_share is not None or args.attached_share is not None
                   or (args.paired and args.no_answer_share is None and args.unanswerable_share is None and args.attach_share is None))
     balanced = args.balanced or args.paired or new_shares
@@ -160,7 +160,7 @@ def main():
     if legacy:
         full_share, attach_share = args.unanswerable_share or 0.0, args.attach_share or 0.0
     else:
-        # ครึ่งหนึ่งเป็นคำถามที่ต้องปฏิเสธทั้งข้อ อีกครึ่งเป็น item ที่แนบต่อท้ายคำถามปกติ, แล้วเติมให้ถึงเป้าตอนท้าย
+        # half fully rejected questions, half items attached to normal questions, then topped up to the target at the end
         full_share, attach_share = args.no_answer_share / 2, 0.0
     if new_shares:
         full_share, attach_share = full_reject, attached_share
@@ -172,8 +172,8 @@ def main():
     out = Path(args.out) if args.out else QUESTION_SETS_DIR / f"qset_n{args.n}_s{args.seed}"
 
     if not balanced:
-        # ช่องคำถาม: ประเภทละเท่ากัน, คำถามอาคารเดียววนอาคาร, ในแต่ละประเภทกำหนดล่วงหน้าว่าข้อไหน "ต้องปฏิเสธทั้งข้อ"
-        # (สัดส่วนเท่ากันทุกประเภท) และข้อที่มีคำตอบข้อไหนจะแนบ item ที่ต้องปฏิเสธต่อท้าย
+        # question cells: equal per type, single-building questions rotate buildings, each type decides up front which are fully rejected
+        # (same share for every type) and which answerable questions get an attached reject item
         per_type = {t: args.n // len(types) + (1 if i < args.n % len(types) else 0) for i, t in enumerate(types)}
         slots = []
         for ti, t in enumerate(types):
@@ -196,7 +196,7 @@ def main():
                 stats["rejected_by_template_constraint"] += 1
                 continue
             key = (fn.__name__, ws, canon_params(qq["params"]))
-            base_text = norm_text(qq["question"])  # ก่อนแนบ item ที่ต้องปฏิเสธ, กันคำถามเดิมที่แค่ต่อท้ายต่างกัน
+            base_text = norm_text(qq["question"])  # before attaching reject items, so questions differing only in the suffix count as duplicates
             if key in seen_keys or base_text in seen_text:
                 stats["duplicate_prevented"] += 1
                 continue
@@ -214,11 +214,11 @@ def main():
     plan = pairing = None
     unfilled = []
     if balanced:
-        # แผนต่อช่อง: คำถามอาคารเดียว = ประเภท × อาคาร, ข้ามอาคาร = 1 ช่องต่อประเภท
+        # plan per cell: single-building = type x building, cross-building = 1 cell per type
         per_t = args.n // len(types)
         cell_n = {(t, b): (per_t if t == CROSS else per_t // len(wss)) for t in types for b in ([None] if t == CROSS else wss)}
         n_planned = sum(cell_n.values())
-        order = []  # ไล่ตามแนวทแยง เพื่อให้เศษกระจายเท่ากันทั้งประเภทและอาคาร
+        order = []  # diagonal order so remainders spread evenly over types and buildings
         for step in range(len(wss)):
             for ti, t in enumerate(types):
                 c = (t, None) if t == CROSS else (t, wss[(ti + step) % len(wss)])
@@ -227,16 +227,16 @@ def main():
         whole_total = round(n_planned * full_share)
         whole = spread(whole_total, cell_n, order)
         whole = {c: min(v, cell_n[c] // 2 if paired else cell_n[c]) for c, v in whole.items()}
-        # ข้อที่ไม่อยู่ในคู่และไม่ได้ถูกจองเป็นข้อที่ต้องปฏิเสธ
+        # questions not in a pair and not reserved as rejects
         free = {c: cell_n[c] - whole[c] * (2 if paired else 1) for c in cell_n}
         if nested:
-            attach_total = 0  # ชุดซ้อนมีแผนของตัวเองด้านล่าง
+            attach_total = 0  # nested sets have their own plan below
         elif new_shares:
             attach_total = round(attached_share * n_planned)
         else:
             attach_total = (max(0, round(args.no_answer_share * n_planned) - sum(whole.values())) if not legacy
                             else round(attach_share * sum(free.values())))
-        attachable = {c: (0 if c[0] == CROSS else free[c]) for c in cell_n}  # คำถามข้ามอาคารแนบ item ท้ายไม่ได้
+        attachable = {c: (0 if c[0] == CROSS else free[c]) for c in cell_n}  # cross-building questions cannot take attached items
         attach_plan = spread(min(attach_total, sum(attachable.values())), attachable, order)
 
         def cell_name(c):
@@ -277,7 +277,7 @@ def main():
                         break
                     qq, key, base_text, akey = r
                     if any(i["kind"] == "unanswerable" for i in qq["items"]):
-                        continue  # ข้อที่ตอบได้ในคู่ต้องตอบได้ทุก item
+                        continue  # the answerable question of a pair must be answerable in every item
                     con, _why = make_contrast(rng, name, ALL if ws is None else ALL[ws], qq)
                     ckey = (name, ws, canon_params(con["params"])) if con else None
                     if not con or ckey in seen_keys or norm_text(con["question"]) in seen_text:
@@ -303,17 +303,17 @@ def main():
             return False
 
         if nested:
-            # ชุดซ้อน: สร้างคลังเดียว แล้วแต่ละสัดส่วนเลือกข้อจากคลังนี้ ข้อเดิมจึงมี query_id และถ้อยคำเดิมทุกชุด
+            # nested sets: build one pool, each share picks from it, so a question keeps its query_id and wording in every set
             r_of = {s_: spread(round(s_ * n_planned), cell_n, order) for s_ in nested}
             for lo, hi in zip(nested, nested[1:]):
                 assert all(r_of[lo][c] <= r_of[hi][c] for c in cell_n), "แผนข้อปฏิเสธต่อช่องไม่ซ้อนกัน"
             r_max = r_of[nested[-1]]
-            # ข้อแนบท้ายคงที่ทุกชุด ไล่เศษจากท้าย เพื่อให้ช่องที่มีข้อปฏิเสธมากได้ข้อแนบท้ายน้อย และยังจับคู่ได้ครบในสัดส่วนกลาง
+            # attached questions are fixed across sets; remainders from the end so cells with many rejects get few attached and pairs still fit at middle shares
             att_w = {c: (0 if c[0] == CROSS else cell_n[c] - r_max[c]) for c in cell_n}
             att = spread(min(round(attached_share * n_planned), sum(att_w.values())), att_w, list(reversed(order)))
-            core = {c: cell_n[c] - r_max[c] - att[c] for c in cell_n}   # ข้อตอบได้ล้วนที่อยู่ในทุกชุด
+            core = {c: cell_n[c] - r_max[c] - att[c] for c in cell_n}   # fully answerable questions in every set
             n_pairs = {c: min(r_max[c], core[c]) for c in cell_n}
-            n_extra = {c: r_max[c] - n_pairs[c] for c in cell_n}        # ข้อปฏิเสธที่ไม่มีคู่ สร้างจากข้อแนบท้าย
+            n_extra = {c: r_max[c] - n_pairs[c] for c in cell_n}        # unpaired reject questions, built from attached questions
             assert all(n_extra[c] <= att[c] for c in cell_n), "ข้อปฏิเสธที่ไม่มีคู่มากกว่าข้อแนบท้าย"
             attach_plan = att
             n_clean = {c: cell_n[c] - r_of[nested[0]][c] - att[c] - n_pairs[c] for c in cell_n}
@@ -347,7 +347,7 @@ def main():
                                 continue
                         qq["_ws"] = ws or ""
                         if not attach_any(rng, qq):
-                            continue  # template นี้แนบไม่ได้
+                            continue  # this template cannot be attached
                         stats["attached"] += 1
                         a_q = add(name, t, ws, qq, key, base_text, akey)
                         c_q = add(name, t, ws, con, ckey, norm_text(con["question"]), None) if con else None
@@ -386,7 +386,7 @@ def main():
                     parts[c]["clean"].append(questions[-1])
                 else:
                     miss_family(c, "ans")
-            for c in cell_n:  # ข้อปฏิเสธที่มีคู่เข้าชุดก่อน ข้อที่ไม่มีคู่จะเข้าเฉพาะชุดสัดส่วนสูง
+            for c in cell_n:  # paired rejects go in first, unpaired ones only in the high-share sets
                 parts[c]["rejects"] += pending_extra[c]
             rng.shuffle(questions)
             for k, q_ in enumerate(questions, start=1):
@@ -418,7 +418,7 @@ def main():
                                              "ข้อเหล่านี้สร้างจากข้อแนบท้าย (ดู contrast_base)")
                 return json.loads(json.dumps(chosen, ensure_ascii=False)), base.with_name(f"{base.name}_{tag}"), set_plan, info
         else:
-            # ทำคู่ก่อน เพราะข้อที่ตอบได้ในคู่มีเงื่อนไขมากกว่า แล้วค่อยเติมข้อที่เหลือ
+            # pairs first, the answerable side has more constraints, then fill the rest
             slots = [(*c, "pair" if paired else "una") for c, v in whole.items() for _ in range(v)]
             rng.shuffle(slots)
             rest = [(*c, "ans") for c, v in free.items() for _ in range(v)]
@@ -429,7 +429,7 @@ def main():
                     unfilled.append({"type": t, "building": ws or "cross", "slot": kind})
                     print(f"[WARN] เติมช่อง {t} / {ws or 'cross'} ({kind}) ไม่ได้ เว้นว่างไว้ ไม่เติมจากช่องอื่น", file=sys.stderr)
 
-            # แนบ item ที่ไม่มีคำตอบภายในช่องเดียวกันเท่านั้น และไม่แตะข้อในคู่
+            # attach unanswerable items only within the same cell, never to paired questions
             positions = list(range(len(questions)))
             rng.shuffle(positions)
             attached_cell = Counter()
@@ -446,12 +446,12 @@ def main():
             if short:
                 plan["attach_shortfall"] = short
                 print(f"[WARN] แนบ item ไม่ครบตามแผนในบางช่อง: {short}", file=sys.stderr)
-        rng.shuffle(questions)  # ข้อคู่จะไม่อยู่ติดกัน
+        rng.shuffle(questions)  # so paired questions are not next to each other
     else:
         for t, ws, kind, want_attach in slots:
             made = None
-            # template ที่ใช้น้อยที่สุดในประเภทนี้ก่อน (ให้หลากหลาย); ถ้า template ไหนหมดคำถามที่ไม่ซ้ำ ไปตัวถัดไป
-            # ถ้าทั้งกลุ่มหมดจริงๆ ค่อยใช้อีกกลุ่ม (ans <-> una) เพื่อไม่ให้ช่องว่าง
+            # least-used template in this type first (variety); if a template is out of unique questions, try the next
+            # if the whole group runs out, use the other one (ans <-> una) so no cell is empty
             for group in (kind, "una" if kind == "ans" else "ans"):
                 pool = list(TEMPLATES[t][group])
                 rng.shuffle(pool)
@@ -478,7 +478,7 @@ def main():
             questions.append({"type": t, "workspace_ids": sorted(ALL) if ws is None else [ws], "template": name, **qq})
 
         if not legacy:
-            # เติม item ที่ต้องปฏิเสธต่อท้ายคำถามปกติ จนสัดส่วนคำถามที่มีสิ่งที่ไม่มีในข้อมูล = เป้า
+            # attach reject items to normal questions until the share of questions with something missing reaches the target
             target = round(args.no_answer_share * len(questions))
             have = sum(any(i["kind"] == "unanswerable" for i in q["items"]) for q in questions)
             order = list(range(len(questions)))
@@ -509,7 +509,7 @@ def main():
             qq.setdefault("hops", 1)
         fields = ["query_id", "type", "domain", "workspace_ids", "question", "items", "list_answer",
                   "must_reject", "hops", "params", "entity", "provenance"]
-        if balanced:  # field ใหม่มีเฉพาะโหมดใหม่ ชุดเก่าจึงยังเหมือนเดิมทุก byte
+        if balanced:  # new fields only in the new mode, so old sets stay byte-identical
             fields += ["pair_of", "no_answer_source"] + (["contrast_base"] if nested else [])
             for qq in questions:
                 una_items = [i for i in qq["items"] if i["kind"] == "unanswerable"]

@@ -135,7 +135,7 @@ def main():
             name = a.building_name if len(wss) == 1 and a.building_name else reg.get("name")
             js = json.loads(Path(jp).read_text(encoding="utf-8")) if jp else None
             gc, _ = graph_checks(s, ws, js, xp, name)
-            if a.all and not reg:  # เช่น chamchuri_01_v1 (snapshot ของ paper), ไม่ได้ลงทะเบียน ไม่อยู่ใน store รวมโดยตั้งใจ
+            if a.all and not reg:  # e.g. chamchuri_01_v1 (paper snapshot), intentionally not registered and not in the campus store
                 vc_ = [("V1", "อยู่ใน campus_manifest", None, "ไม่ได้ลงทะเบียนใน qgen.common.BUILDINGS (snapshot) — ไม่ตรวจ vector")]
             elif (ROOT / a.campus / "index.faiss").exists():
                 vc_ = vector_checks(ROOT / a.campus, ws, js)

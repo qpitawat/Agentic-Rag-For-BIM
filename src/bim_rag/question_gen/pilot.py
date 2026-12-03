@@ -31,12 +31,12 @@ def main():
     used_t, used_r, chosen, log = Counter(), Counter(), [], []
     for ti, t in enumerate(types):
         for bi, ws in enumerate(wss):
-            want = KINDS[(ti + bi) % len(KINDS)]  # หมุนชนิดตามแนวทแยง แต่ละประเภทและอาคารจึงได้ครบ 3 ชนิด
+            want = KINDS[(ti + bi) % len(KINDS)]  # rotate kinds diagonally so every type and building gets all 3 kinds
             pool = [q for q in qs if q["type"] == t and q["workspace_ids"] == [ws] and kind_of(q) == want]
             assert pool, f"ช่อง {t}/{ws} ไม่มีข้อชนิด {want}"
             rng.shuffle(pool)
             reason = lambda q: next((i["reason"] for i in q["items"] if i["kind"] == "unanswerable"), "")  # noqa: E731
-            # เลือก template และเหตุผลที่ยังใช้น้อยที่สุด เพื่อให้ 21 ข้อกระจายมากที่สุด
+            # least-used template and reason first, to spread the 21 questions as much as possible
             q = min(pool, key=lambda x: (used_t[x["provenance"]["template"]], used_r[reason(x)]))
             used_t[q["provenance"]["template"]] += 1
             used_r[reason(q)] += 1

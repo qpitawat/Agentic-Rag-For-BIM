@@ -12,7 +12,7 @@ STRATS = ["vector", "graph", "hybrid", "route_fallback", "route_llm", "route_key
 LABEL = {"vector": "Vector", "graph": "Graph", "hybrid": "Hybrid", "route_fallback": "Fallback",
          "route_llm": "LLM-routed", "route_keyword": "Keyword-routed"}
 B, SEED = 10_000, 2026
-MIN_N = 10  # เกณฑ์ที่ใช้บอกว่า "ข้อน้อยเกินจะสรุป" (ต่อกลุ่ม ต่อเมตริก), ตั้งไว้ก่อนดูผล
+MIN_N = 10  # threshold for "too few questions to conclude" (per group, per metric), set before looking at results
 # the line numbers in prompt_reference point into this file at this commit
 PROMPT_COMMIT, PROMPT_FILE = "15b1505", "model_multi/GraphAgent.py"
 SEGMENTS = [(138, 296, "few-shot ของ Cypher prompt (_FEW_SHOT_EXAMPLES)"), (299, 458, "กฎของ Cypher prompt (_build_cypher_prompt)"),
@@ -164,7 +164,7 @@ def main():
     t = pd.DataFrame(out)
     t.to_csv(R2 / "t_template_group.csv", index=False, encoding="utf-8-sig")
 
-    # สรุปตามข้อมูล
+    # data-driven summary
     a = t[(t.question_set == "pool231") & (t.scope == "all")]
     m = t[(t.question_set == "pool231") & (t.scope == "multihop")]
     sig = lambda x: x[(x.diff_ci_low > 0) | (x.diff_ci_high < 0)]
@@ -184,7 +184,7 @@ def main():
            "- การเทียบนี้ตอบได้แค่ว่า \"ผลของ template ที่ไม่ได้ใช้ปรับ prompt ต่างจากที่ใช้หรือไม่\" ไม่ได้แยกผลของการปรับ prompt ออกจากความยากของ template "
            "เพราะกลุ่มไม่ได้สุ่ม (template ที่ไม่อยู่ใน qset_n300_s3 เป็น Multi-hop ทั้งหมด)", ""]
 
-    # ตรวจ prompt_match
+    # check prompt_match
     lines = subprocess.run(["git", "show", f"{PROMPT_COMMIT}:{PROMPT_FILE}"], cwd=SRC, capture_output=True,
                            text=True, encoding="utf-8", check=True).stdout.splitlines()
     md += ["## 4. ตรวจคอลัมน์ prompt_match เทียบบรรทัดใน prompt", "",
@@ -192,7 +192,7 @@ def main():
            "(ไฟล์ที่ใช้รันเฟส 4 (15 พ.ย.) และเฟส 5 (16 พ.ย.)) · prompt_match: same_shape = มีตัวอย่าง few-shot รูปเดียวกัน, related = ตัวอย่างใช้ขั้นตอนคล้ายกัน, "
            "rule_only = มีแค่กฎข้อความ · การจัดกลุ่มเดิมตัดสินด้วยการอ่าน ไม่ใช่การจับคู่อัตโนมัติ", "",
            "| template | ใน n300 | prompt_match | บรรทัดที่อ้าง | ส่วนของ prompt | ข้อความในบรรทัดนั้น (ตัด) | ผลตรวจ |", "|---|---|---|---|---|---|---|"]
-    NOTES = {  # ผลตรวจที่ต้องอ่านเนื้อความ (ตรวจด้วยการอ่านไฟล์ 19 พ.ย.)
+    NOTES = {  # results that need reading the text (checked by reading the files, 19 Nov)
         "m_lift_top_floor_ac": "อ้างไม่ตรง: L326-328 คือกฎคืนรหัสระบุตัว (lift_id) ไม่ใช่เรื่องชั้นที่ลิฟต์ให้บริการ · กฎช่วงชั้นของลิฟต์อยู่ใน answer prompt L527-528 (\"Elevator floor ranges\") · prompt_match rule_only ยังถูก",
         "e_lift_serves": "L326-328 ตรง (lift_id) · ควรอ้าง L527-528 (ช่วงชั้นของลิฟต์ใน answer prompt) เพิ่ม",
         "a_count_brand": "L151 ตรง (นับ indoor AC ต่อชั้น) · L287 เป็นตัวอย่าง existence ของยี่ห้อบนชั้น ไม่ใช่การนับตามยี่ห้อ → related ถูก",

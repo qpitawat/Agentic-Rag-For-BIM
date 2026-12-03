@@ -6,7 +6,7 @@ from bim_rag.multi_building.hybrid_agent import hybrid_agent_node  # noqa: E402
 from bim_rag.multi_building.vector_agent import vector_agent_node  # noqa: E402
 from bim_rag.routing import keyword_router, llm_router  # noqa: E402
 
-_REFUSAL_PHRASES = ["i don't know", "none", "not found", "no data"]  # เท่ากับ routing/graph_fallback_router.py
+_REFUSAL_PHRASES = ["i don't know", "none", "not found", "no data"]  # same as routing/graph_fallback_router.py
 _NODES = {"vector": vector_agent_node, "hybrid": hybrid_agent_node}
 
 

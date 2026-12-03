@@ -156,7 +156,7 @@ def vector_agent_node(state: dict) -> dict:
     timing = _empty_timing()
     start_total = time.monotonic()
 
-    # ค้นเฉพาะอาคารที่คำถามระบุชื่อ ถ้าระบุ, ค้นครั้งเดียวใน store รวม k ตัวรวมทุกอาคารที่เลือก
+    # search only the buildings named in the question, if any; one search in the campus store, k shared across the selected buildings
     targets = buildings_named_in(query, workspace_ids)
     missing = [ws for ws in targets if not has_vector(ws)]
     if missing:
@@ -190,14 +190,13 @@ def vector_agent_node(state: dict) -> dict:
         log.append(f"Vector Agent — query: '{query}' | hits: 0 | k: {top_k}")
         timing["total_s"] = time.monotonic() - start_total
         return {
-            "final_answer": "I don't know.",  # คืนค่าเป็น TN หรือ FN
+            "final_answer": "I don't know.",  # scored as TN or FN
             "vector_result": "", "graph_result": "", "cypher_query": "",
             "usage": usage, "timing": timing,
             "total_tokens": usage["embedding"]["prompt_tokens"],
             "log": log,
         }
 
-    # รวบรวม Context ที่หาเจอ
     context_list = [f"[Building: {building_name(ws)}] Content: {d.page_content}" for ws, d in docs]
     context_text = "\n".join(context_list)
 

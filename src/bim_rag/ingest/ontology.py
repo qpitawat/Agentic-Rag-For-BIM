@@ -1,20 +1,20 @@
 # Thai Excel header -> English name
 
 THAI_TO_ENGLISH: dict[str, str] = {
-    "จำนวน": "quantity",            # จำนวน
-    "ชนิด":"type",                # ชนิด
-    "ชนิดสารทำความเย็น": "refrigerant_type",  # ชนิดสารทำความเย็น
-    "ชั้น":"floor",               # ชั้น
-    "ชื่อกล้อง":"camera_id",           # ชื่อกล้อง
-    "ชื่ออุปกรณ์": "equipment_name",  # ชื่ออุปกรณ์
-    "ปีที่ติดตั้ง": "installation_year",  # ปีที่ติดตั้ง
-    "ยี่ห้อ":                  "brand",               # ยี่ห้อ
-    "รหัสลิฟต์": "lift_id",             # รหัสลิฟต์
-    "รหัสแอร์":       "ac_id",               # รหัสแอร์
-    "รุ่น":                                "model",               # รุ่น
-    "ลำดับ":                          "sequence",            # ลำดับ
-    "เลขอุปกรณ์": "equipment_number",  # เลขอุปกรณ์
-    "โมเดล":                          "model",               # โมเดล
+    "จำนวน": "quantity",
+    "ชนิด":"type",
+    "ชนิดสารทำความเย็น": "refrigerant_type",
+    "ชั้น":"floor",
+    "ชื่อกล้อง":"camera_id",
+    "ชื่ออุปกรณ์": "equipment_name",
+    "ปีที่ติดตั้ง": "installation_year",
+    "ยี่ห้อ":                  "brand",
+    "รหัสลิฟต์": "lift_id",
+    "รหัสแอร์":       "ac_id",
+    "รุ่น":                                "model",
+    "ลำดับ":                          "sequence",
+    "เลขอุปกรณ์": "equipment_number",
+    "โมเดล":                          "model",
 }
 
 # raw property name -> canonical snake_case name (many to one)

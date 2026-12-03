@@ -15,7 +15,7 @@ def nonempty(v):
     return isinstance(v, str) and v.strip() not in ("", "nan", "[]", "None")
 
 
-XLSX = [  # (phase ที่ใช้, ไฟล์, ชีต, คอลัมน์วิธี)
+XLSX = [  # (phase used, file, sheet, method column)
     ("2,3 (paper)", "Results/graph_fallback_eval_20260820_165314.xlsx", "Results", "Agent"),
     ("2,3 (paper)", "Results/report2/source/router_eval_20260731_132538.xlsx", "Results", "Strategy"),
     ("2,3 (paper)", "Results/report2/source/router_eval_20260805_233341.xlsx", "Results", "Strategy"),
@@ -38,7 +38,7 @@ def xlsx_rows():
         d = x.parse(sh)
         col = col or next(c for c in ("Agent", "Strategy", "Top K", "k", "K") if c in d.columns)
         ans = next((c for c in d.columns if c.lower() in ("agent answer", "answer")), None)
-        if ans is None:  # ไฟล์ไม่เก็บคำตอบ (paper k sweep: Raw Results มีแค่ TP/TN/FP/FN) ตรวจจากคำตอบไม่ได้
+        if ans is None:  # file has no answers (paper k sweep: Raw Results has only TP/TN/FP/FN), cannot check from answers
             out.append({"phase": phase, "file": f, "sheet": sh, "strategy": "(all)", "run": "", "rows": len(d),
                         "error_rows": None, "error_query_ids": "ตรวจไม่ได้: ไฟล์ไม่เก็บคำตอบ"})
             continue

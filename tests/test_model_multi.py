@@ -51,7 +51,7 @@ fake_llm = SimpleNamespace(invoke=lambda p: SimpleNamespace(content="ANSWER", us
 empty_usage = SimpleNamespace(prompt_token_count=0, cached_content_token_count=0, candidates_token_count=0,
                               thoughts_token_count=0, total_token_count=0)
 
-# ทะเบียนอาคาร
+# building registry
 check("ไม่ระบุอาคาร = ทุกอาคาร", campus.workspace_ids_of({}) == ALL)
 check("workspace_id เดียวยังใช้ได้", campus.workspace_ids_of({"workspace_id": "chamchuri_02"}) == ["chamchuri_02"])
 check("เรียงและไม่ซ้ำ", campus.workspace_ids_of({"workspace_ids": ["chamchuri_03", "chamchuri_01", "chamchuri_03"]}) == ["chamchuri_01", "chamchuri_03"])
@@ -59,7 +59,7 @@ check("คำถามระบุชื่ออาคาร ค้นเฉพ
       campus.buildings_named_in("Which has more AC: Synthetic Chamchuri 03 or อาคารเฉลิมราชกุมารี 60 พรรษา?", ALL) == ["chamchuri_01", "chamchuri_03"])
 check("คำถามไม่ระบุชื่อ ค้นทุกอาคาร", campus.buildings_named_in("Which building has the most AC?", ALL) == ALL)
 
-# prompt ของ Graph และ Hybrid
+# Graph and Hybrid prompts
 for mod in (GraphAgent, HybridAgent):
     n = mod.__name__.split(".")[-1]
     prompt = mod._build_cypher_prompt("CAMPUS-LIST", "Q?", "SCHEMA")
@@ -73,7 +73,7 @@ for mod in (GraphAgent, HybridAgent):
     s, d = mod._split_cached_prompt("CAMPUS-LIST", "Q?", "SCHEMA")
     check(f"{n}: ส่วน cache ไม่มีคำถาม และมีรายชื่ออาคาร", "CAMPUS-LIST" in s and "Q?" not in s and "Q?" in d)
 
-# GraphAgent: Cypher เดียว ส่งทุกอาคาร
+# GraphAgent: one Cypher, sends every building
 fg = FakeGraph()
 GraphAgent.GRAPH_DB = fg
 GraphAgent._generate_cypher_cached = lambda *a, **k: ("UNWIND $workspace_ids AS ws RETURN ws AS Building", empty_usage)
@@ -92,7 +92,7 @@ check("GraphAgent: ชุดอาคารต่างกัน state แยก
 GraphAgent.graph_agent_node({"query": "Q3", "workspace_ids": list(reversed(ALL)), "log": []})
 check("GraphAgent: ลำดับอาคารไม่ทำให้ state ซ้ำ", len(GraphAgent._workspace_states) == 2)
 
-# VectorAgent: ค้นต่ออาคาร ติดป้าย / store ขาดต้องบอก
+# VectorAgent: searches per building, labels them, must report a missing store
 VectorAgent.has_vector = lambda ws: True
 VectorAgent._search = fake_search
 VectorAgent._count_embedding_tokens = lambda t: 1
@@ -107,7 +107,7 @@ VectorAgent.has_vector = lambda ws: ws != "chamchuri_03"
 r = VectorAgent.vector_agent_node({"query": "Which building has the most AC?", "workspace_ids": ALL, "log": []})
 check("VectorAgent: store ขาดอาคารเดียว ไม่ตอบจากอาคารที่เหลือ", r["final_answer"].startswith("Error") and "Synthetic Chamchuri 03" in r["final_answer"])
 
-# HybridAgent: ป้ายอาคารใน context, hint ครบทุกอาคาร, store ขาดต้องบอกใน context
+# HybridAgent: building labels in context, hints for every building, missing store reported in context
 fg = FakeGraph()
 HybridAgent.GRAPH_DB = fg
 HybridAgent.has_vector = lambda ws: ws != "chamchuri_03"

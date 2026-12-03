@@ -48,7 +48,7 @@ def main():
         pairs = sum(bool(q.get("pair_of")) and q["must_reject"] for q in s.values())
         print(f"  ชุด {k}: ปฏิเสธ {len(rejects[k - 1])} ข้อ, มีคู่ {pairs} ข้อ, ไม่มีคู่ {len(rejects[k - 1]) - pairs} ข้อ")
 
-    # ชุดจาก --sweep-pool: ทุกประเภทต้องมีจำนวนข้อตอบได้และข้อปฏิเสธเท่ากัน และตรงกับแผนใน generation_log.json
+    # sets from --sweep-pool: every type has equal answerable and reject counts, matching the plan in generation_log.json
     for k, (p, s) in enumerate(zip(sys.argv[1:], sets), start=1):
         log_path = Path(p).with_name("generation_log.json")
         log = json.loads(log_path.read_text(encoding="utf-8")) if log_path.exists() else {}
@@ -64,7 +64,7 @@ def main():
         check(f"ชุด {k}: ทุกประเภทมีตอบได้/ปฏิเสธ = {want['answerable']}/{want['rejects']}", ok,
               "" if ok else json.dumps(per, ensure_ascii=False))
         check(f"ชุด {k}: ไม่มีข้อแนบท้าย", not attached[k - 1])
-        # ข้อปฏิเสธที่มีคู่อยู่ในชุด = min(ปฏิเสธ, ตอบได้) ต่อประเภท (มากที่สุดเท่าที่ทำได้)
+        # paired rejects in the set = min(reject, answerable) per type (the most possible)
         best = sum(min(a, r) for a, r in per.values())
         pairs = sum(bool(q.get("pair_of")) and q["must_reject"] for q in s.values())
         check(f"ชุด {k}: ข้อปฏิเสธที่มีคู่ในชุด {pairs} = สูงสุดที่ทำได้ {best}", pairs == best)

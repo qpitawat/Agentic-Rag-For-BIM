@@ -13,7 +13,7 @@ def main():
     types = sorted({q["type"] for q in pool})
     rng = random.Random(SEED)
     n_rej_total = round(42 * 15 / 33)  # 19
-    four_two = set(rng.sample(types, 3 * len(types) - n_rej_total))  # ประเภทที่ได้ปฏิเสธ 2 ข้อ
+    four_two = set(rng.sample(types, 3 * len(types) - n_rej_total))  # types that get 2 reject questions
     chosen = []
     plan = {}
     for t in types:

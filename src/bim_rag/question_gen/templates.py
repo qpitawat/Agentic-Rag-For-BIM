@@ -345,7 +345,7 @@ def l_year(rng, D):
 
 
 def l_installed_in(rng, D):
-    # เฉพาะ indoor, ให้ตรงกับธรรมเนียมของคำถามชุดนี้ (และกฎใน prompt ของ agent) ว่า "AC units" = เครื่องในห้อง
+    # indoor only, matching this set's convention (and the agent prompt rule) that "AC units" = indoor units
     ac = indoor(D)[indoor(D)["year"] != ""]
     g = ac.groupby(["floor", "year"])["id"].apply(sorted)
     small = g[g.map(len).between(1, MAX_ITEMS)]
@@ -428,7 +428,7 @@ def x_highest_btu_floor(rng, ALL):
     for ws, D in ALL.items():
         sub = indoor(D)[indoor(D)["floor"] == f]
         if f in D["floors"] and len(sub):
-            if sub["btu"].isna().any():  # อาคารใดข้อมูล BTU ไม่ครบ = ตอบไม่ได้แน่นอน → ไม่สร้างข้อนี้ (ห้ามตัดอาคารนั้นทิ้ง)
+            if sub["btu"].isna().any():  # a building with incomplete BTU data = surely unanswerable -> skip this question (never drop that building)
                 return None
             tot[ws] = int(sub["btu"].sum())
     if len(tot) < 2 or sorted(tot.values())[-1] == sorted(tot.values())[-2]:
@@ -468,7 +468,7 @@ def u_compare_vs_missing(rng, D):
     i = indoor(D)
     f1 = rng.choice(sorted(set(i["floor"]), key=floor_order))
     f2 = missing_floor(rng, D)
-    # ถามให้คำตอบต้องใช้ชั้นที่ไม่มีโดยตรง, แบบ "ชั้นไหนมีมากกว่า" ตอบ f1 ได้อย่างมีเหตุผล (ชั้นที่ไม่มีย่อมไม่มีแอร์) จึงกำกวม
+    # ask so the answer needs the missing floor directly; "which floor has more" can reasonably be answered f1 (a missing floor has no AC), so it is ambiguous
     return q(f"How many more indoor AC units does floor {f2} have than {floor_phrase(f1)}?",
              [una(f"indoor AC units on floor {f2}", "floor_not_in_building")], {"floors": [f1, f2], "vs_missing": True}, "AC")
 
@@ -513,7 +513,7 @@ def u_cross_compare_cut_floor(rng, ALL):
              {"buildings": [a, b], "floor": f}, "AC")
 
 
-# more multi-hop (6 ต.ค.), types from KG question generation: compositional,
+# more multi-hop (6 Oct), types from KG question generation: compositional,
 # conjunction, comparison, superlative. hops = relations to follow
 def m_lift_top_floor_ac(rng, D):
     """compositional: ลิฟต์ → ชั้นสูงสุดที่จอด → แอร์ในชั้นนั้น"""
@@ -658,7 +658,7 @@ def attach_missing_attr(rng, qq, k_max=2):
     choices = [a for a in MISSING_ATTRS if a not in used]
     room = MAX_ITEMS - len(qq["items"])
     if (not qq.get("entity") or not choices or room < 1 or qq["params"].get("attached")
-            or all(it["kind"] == "unanswerable" for it in qq["items"])):  # คำถามที่ต้องปฏิเสธทั้งข้ออยู่แล้ว ไม่ต่อท้ายเพิ่ม
+            or all(it["kind"] == "unanswerable" for it in qq["items"])):  # already fully rejected, attach nothing more
         return 0
     k = 2 if k_max >= 2 and room >= 2 and len(choices) >= 2 and rng.random() < 0.6 else 1
     attrs = rng.sample(choices, k)
@@ -688,10 +688,10 @@ def attach_any(rng, qq):
     return attach_missing_attr(rng, qq) or attach_floor_attr(rng, qq)
 
 
-# contrast pairs (โหมด --paired, แบบ MuSiQue)
-# ข้อที่ต้องปฏิเสธทั้งข้อ สร้างจากข้อที่ตอบได้ในชุด: ใช้ template และถ้อยคำเดิม เปลี่ยนเฉพาะสิ่งที่ถามให้ไม่มีในข้อมูล
-# แต่ละ strategy: f(rng, D, src) -> dict | None (None = ทำคู่จากข้อนี้ไม่ได้ ห้ามสร้างคู่ปลอม)
-# ส่วนนี้เรียกจากโหมด --paired เท่านั้น จึงไม่กระทบการสุ่มของชุดเก่า
+# contrast pairs (--paired mode, MuSiQue style)
+# fully rejected question built from an answerable one in the set: same template and wording, only the asked thing is made absent
+# each strategy: f(rng, D, src) -> dict | None (None = cannot pair this question, never make a fake pair)
+# only called in --paired mode, so old sets sample the same
 
 
 def _all_ids(D):
@@ -704,7 +704,7 @@ def _fake_like(rng, D, real):
     base = str(real).split("/")[0]
     if not re.search(r"\d", base):
         return None
-    lo, hi = (90, 99) if "-" in base else (7, 9)  # รหัสอุปกรณ์ใช้เลข 2 หลัก, ชื่อปั๊ม ("Booster Pump 1") ใช้เลขที่ไม่มี
+    lo, hi = (90, 99) if "-" in base else (7, 9)  # device codes use 2-digit numbers, pump names ("Booster Pump 1") use a number that does not exist
     taken = [i.lower() for i in _all_ids(D)]
     for _ in range(20):
         cand = re.sub(r"\d+(?=\D*$)", str(rng.randint(lo, hi)), base)
@@ -749,7 +749,7 @@ def _compare_cams_contrast(rng, D, src):
 
 
 def _lift_serves_contrast(rng, D, src):
-    # ข้อที่ตอบ "No" ไม่ใช้ทำคู่: คำตอบของทั้งสองข้อจะเป็นการปฏิเสธเหมือนกัน จึงไม่เกิดความต่าง
+    # "No" answers are not paired: both questions would be refusals, so there is no contrast
     return _entity_contrast("id")(rng, D, src) if src["items"][0]["value"] == "Yes" else None
 
 
@@ -779,7 +779,7 @@ def _blank_value_contrast(rng, D, src):
     """คงถ้อยคำและ attribute เดิม เปลี่ยนเป็นอุปกรณ์จริงที่ค่านี้ว่างในข้อมูล (value_not_recorded)"""
     p = src["params"]
     attrs = p["attrs"] if "attrs" in p else [p.get("attr", "year")]
-    if "btu" in attrs:  # ค่า BTU ที่แปลงเป็นตัวเลขไม่ได้ (เช่น "9000 Btu") กลายเป็น NaN จึงแยกจากค่าว่างจริงไม่ได้
+    if "btu" in attrs:  # BTU values that do not parse (e.g. "9000 Btu") become NaN and cannot be told apart from real blanks
         return None
     ids = _blank_ids(D, attrs)
     if not ids or "elevator" in src["question"]:
@@ -819,7 +819,7 @@ def _floor_contrast(rng, D, src):
 
 
 def _two_floors_contrast(rng, D, src):
-    # เปลี่ยนทั้งสองชั้น: ถ้าเหลือชั้นจริงหนึ่งชั้น "ชั้นไหนมีมากกว่า" จะตอบชั้นจริงได้อย่างมีเหตุผล จึงกำกวม (ดู u_compare_vs_missing)
+    # change both floors: with one real floor left, "which floor has more" can reasonably name it, so it is ambiguous (see u_compare_vs_missing)
     f1, f2 = src["params"]["floors"]
     g1, g2 = missing_floor(rng, D), missing_floor(rng, D)
     if g1 == g2:
@@ -839,7 +839,7 @@ def _thing_contrast(rng, D, src):
 
 
 def _cross_floor(rng):
-    return str(rng.randint(25, 40))  # ไม่มีอาคารไหนมีชั้นนี้ (สูงสุด 20)
+    return str(rng.randint(25, 40))  # no building has this floor (max 20)
 
 
 def _cross_one_item(label):
@@ -877,7 +877,7 @@ _ac_two_attr = _attr_contrast(lambda s: (f"{AC_ATTRS[s['params']['attrs'][0]]} a
 _lift_attr = _attr_contrast(lambda s: ("model and installation year", 2, "id"))
 _pump_attr = _attr_contrast(lambda s: ("brand and model", 2, "name"))
 
-# template ที่มีคำตอบ -> วิธีทำคู่ที่เป็นไปได้ (ถ้าวิธีแรกที่สุ่มได้ทำไม่ได้ ลองวิธีถัดไป)
+# answerable template -> possible pairing strategies (if the first one drawn fails, try the next)
 CONTRAST = {
     "f_ac_attr": [_id, _ac_attr, _blank_value_contrast], "f_ac_two_attr": [_id, _ac_two_attr, _blank_value_contrast],
     "f_cam_brand": [_id], "f_lift": [_id, _lift_attr], "f_pump": [_name, _pump_attr],
@@ -895,7 +895,7 @@ CONTRAST = {
     "x_total_brand": [_cross_price_contrast], "x_count_each": [_cross_each_contrast], "x_compare_two": [_cross_compare_contrast],
     "x_highest_btu_floor": [_cross_one_item("building with the largest indoor AC cooling capacity")],
 }
-# template ที่ไม่ทำคู่ พร้อมเหตุผล (บันทึกลง generation_log)
+# templates that are not paired, with the reason (written to generation_log)
 NO_CONTRAST = {
     "e_brand_no": "เฉลยของข้อนี้คือ 'ไม่มี' อยู่แล้ว ถ้าเปลี่ยนเป็นชั้นที่ไม่มีจริง คำตอบที่ถูกก็ยังเป็น 'ไม่มี' จึงเป็นคู่ที่ไม่ต่างกันจริง",
 }

@@ -52,11 +52,11 @@ def main():
     for _, r in pos.sample(15, random_state=1).iterrows():
         claims = [c.lower() for c in claims_of(r["Expected Claims"]) if c.lower() not in ("yes", "no")]
         pool = pos[pos["Query ID"] != r["Query ID"]]
-        # ข้ามคำตอบที่บังเอิญมีคำตอบที่ถูกของข้อนี้อยู่แล้ว (สลับแล้วไม่ได้ผิดจริง)
+        # skip answers that already contain this question's correct value (swapping would not make them wrong)
         pool = pool[~pool["Agent Answer"].astype(str).str.lower().apply(lambda a: any(c in a for c in claims))]
         other = pool.sample(1, random_state=rng.randint(0, 9999)).iloc[0]
         cases.append(("answer from another question", r, str(other["Agent Answer"])))
-    # เปลี่ยน "ตัวคำตอบที่ถูก" เองในคำตอบ (ตัวเลข/รหัสที่อยู่ใน expected claims), ไม่ใช่ค่าอื่นในประโยค
+    # replace the correct value itself (number/code in expected claims), not another value in the sentence
     for _, r in pos.iterrows():
         ans = str(r["Agent Answer"])
         for c in claims_of(r["Expected Claims"]):

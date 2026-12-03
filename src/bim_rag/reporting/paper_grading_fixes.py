@@ -8,14 +8,14 @@ import pandas as pd
 
 from bim_rag.config import ROOT as SRC, REPORT_DIR, RESULTS_DIR
 GT = {c["query_id"]: c for c in json.loads((SRC / "Data/Chamchuri/ground_truth.json").read_text(encoding="utf-8"))}
-REJECT = ["i don't know", "none", "not found", "no data"]  # check_answer เดิม
+REJECT = ["i don't know", "none", "not found", "no data"]  # the old check_answer
 EXTRA_REFUSAL = {"strict": ["not available", "n/a", "not a property"],
                  "broad": ["not available", "n/a", "not a property", "not modeled", "does not contain", "no information"]}
 NEG_FIX_IDS = {"N-014", "N-016", "N-017", "N-020", "N-004"}
 # "No specific data regarding helipads on the roof is available" (N-017, always-hybrid 0731) = not available
 EXTRA_REFUSAL_RE = re.compile(r"no specific data[^.]* available")
 
-# claim ที่ grader ไม่เจอ แต่ระบบตอบถูก: (query_id, claim) -> ฟังก์ชันตรวจคำตอบ
+# claims the grader missed but the system got right: (query_id, claim) -> answer check
 CLAIM_PRESENT = {
     ("R-007", "basement"): lambda a: "ระดับพื้นชั้นใต้ดิน" in a,
     ("R-004", "MDB-2"): lambda a: "mdb2" in a.lower(),
@@ -26,7 +26,7 @@ CLAIM_PRESENT = {
     ("M-014", "Yes"): lambda a: a.strip().rstrip(".").lower() == "true",
     ("M-012", "Yes"): lambda a: a.strip().rstrip(".").lower() == "true",
 }
-# claim ที่ grader ให้ถูก แต่ระบบตอบผิด
+# claims the grader accepted but the system got wrong
 CLAIM_ABSENT = {
     ("M-009", "2"): lambda a: "floor 3 has the higher" in a.lower(),
 }
@@ -79,7 +79,7 @@ def summarize(g: pd.DataFrame) -> dict:
     fp = fp_neg + fp_pos
     p = tp / (tp + fp) if tp + fp else 0.0
     r = tp / (tp + fn) if tp + fn else 0.0
-    # paper ใช้ precision ที่นับ FP เฉพาะข้อตอบได้ (ตรวจแล้วตรงทุกวิธี) ส่วน sheet Summary ของไฟล์นับ FP ทุกข้อ
+    # the paper's precision counts FP only on answerable questions (checked, matches every method); the file's Summary sheet counts all FP
     pa = tp / (tp + fp_pos) if tp + fp_pos else 0.0
     return {"precision_allfp": p, "f1_allfp": 2 * p * r / (p + r) if p + r else 0.0,
             "precision": pa, "recall": r, "f1": 2 * pa * r / (pa + r) if pa + r else 0.0,
@@ -121,8 +121,8 @@ def main():
     }
     summaries = []
     for name, (path, key) in files.items():
-        raw = pd.read_excel(path, "Results", keep_default_na=False, na_values=[])  # คำตอบ "None" ต้องเป็นข้อความ ไม่ใช่ NaN
-        # ตรวจว่ากติกาเดิมให้ผลเท่าไฟล์ (ถ้าไม่เท่า แปลว่าเข้าใจกติกาผิด)
+        raw = pd.read_excel(path, "Results", keep_default_na=False, na_values=[])  # answer "None" must stay text, not NaN
+        # check the old rules reproduce the file (if not, the rules were misread)
         chk = apply(raw, args.variant, only_ids=set())
         mism = int(((chk.TP != chk.TP_orig) | (chk.TN != chk.TN_orig) | (chk.FP != chk.FP_orig) | (chk.FN != chk.FN_orig)).sum())
         fixed = apply(raw, args.variant)
@@ -137,10 +137,10 @@ def main():
         n_fix = fixed[fixed.fix_applied != ""].groupby(key).size().to_dict()
         print(f"{name}: กติกาเดิมคำนวณซ้ำไม่ตรงไฟล์ {mism} แถว · แถวที่ถูกแก้ {n_fix}")
 
-    # k sweep: ไม่มีข้อความคำตอบในไฟล์ แก้ได้เฉพาะ R-007 โดยอนุมานจากผลรายแถว
+    # k sweep: no answer text in the file, only R-007 can be fixed, inferred from the per-row results
     k = pd.read_excel(RESULTS_DIR / "k_sweep_merged_20260819_220135.xlsx", "Raw Results")
     kf = k.copy()
-    m = (kf["Query ID"] == "R-007") & (kf.TP == 0) & (kf.FP == 1)  # ให้ค่ามาแต่ไม่มี "basement" (FN-only = ปฏิเสธ ไม่แก้)
+    m = (kf["Query ID"] == "R-007") & (kf.TP == 0) & (kf.FP == 1)  # gave a value but no "basement" (FN-only = refusal, not fixed)
     kf.loc[m, ["TP", "FP", "FN"]] = [1, 0, 0]
     print(f"k_sweep: แก้ R-007 {int(m.sum())} แถว จาก {int((kf['Query ID'] == 'R-007').sum())}")
     for cond, d in [("file_original", k), ("fixed_R007", kf)]:

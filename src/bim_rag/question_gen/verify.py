@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .common import BUILDINGS, FLOOR_MISSING_ATTRS, MISSING_ATTRS, NO_ANSWER_SOURCE, OUT_OF_SCOPE  # ค่าตั้งต้นเท่านั้น (path, รายชื่อ), ไม่ใช้ตัวโหลดข้อมูล
+from .common import BUILDINGS, FLOOR_MISSING_ATTRS, MISSING_ATTRS, NO_ANSWER_SOURCE, OUT_OF_SCOPE  # defaults only (paths, names), not the data loaders
 
 # data access, separate from the generator (JSON)
 
@@ -29,8 +29,8 @@ class Bldg:
     def __init__(self, ws):
         self.ws, self.name = ws, BUILDINGS[ws]["name"]
         els = json.loads(Path(BUILDINGS[ws]["json"]).read_text(encoding="utf-8"))
-        self.text = []          # ทุกชื่อ/tag/ค่า ไว้ค้นว่ามีคำนั้นในข้อมูลไหม
-        self.keys = Counter()   # field ทั้งหมดที่มีค่า
+        self.text = []          # every name/tag/value, to search whether a word is in the data
+        self.keys = Counter()   # every field that has a value
         rows = defaultdict(list)
         self.storeys = set()
         for e in els:
@@ -210,7 +210,7 @@ def same(a, b):
         return a == b
 
 
-# คอลัมน์ดิบ: ต้องไม่ใช้ค่าที่แปลงแล้ว (year_s, btu_n) เพราะค่าที่แปลงไม่ได้จะดูเหมือนค่าว่าง
+# raw columns: do not use parsed values (year_s, btu_n), values that fail to parse look blank
 AC_COL = {"brand": "brand", "btu": "cooling_capacity_btu", "refrigerant": "refrigerant_type", "model": "specification",
           "year": "installation_year"}
 
@@ -237,7 +237,7 @@ def prove_unanswerable(q, it, B, ALLB):
         ent = q.get("entity") or p.get("id") or p.get("name")
         if attr not in MISSING_ATTRS:
             return False, f"attribute '{attr}' ไม่อยู่ในรายการที่พิสูจน์ได้ว่าไม่มีข้อมูล"
-        if not ent:  # ถามระดับทุกอาคาร (ไม่มีอุปกรณ์หลัก): ต้องไม่มี field นี้ในอาคารใดเลย
+        if not ent:  # building-wide question (no main device): no building may have this field
             present = [(b.ws, k) for b in ALLB.values() for k in MISSING_ATTRS[attr] if b.keys.get(k)]
             return not present, f"field {MISSING_ATTRS[attr]} มีค่าใน {present or 'ไม่มีอาคารไหน'}"
         present = [k for k in MISSING_ATTRS[attr] if B.keys.get(k)]
@@ -251,7 +251,7 @@ def prove_unanswerable(q, it, B, ALLB):
         return (not hits and f in B.floors), f"คำ {FLOOR_MISSING_ATTRS[attr]} {'พบ ' + str(hits) if hits else 'ไม่พบ'}; ชั้น {f} {'มี' if f in B.floors else 'ไม่มี'}ในอาคาร"
     if reason == "floor_not_in_building":
         f = re.search(r"floor (\S+)", it["aspect"]).group(1)
-        scope = list(ALLB.values()) if len(q["workspace_ids"]) > 1 else [B]  # ข้ามอาคารที่ไม่ระบุชื่อ = ต้องไม่มีในทุกอาคาร
+        scope = list(ALLB.values()) if len(q["workspace_ids"]) > 1 else [B]  # cross-building without naming one = must be absent in every building
         targets = [b for b in ALLB.values() if b.name in it["aspect"]] or scope
         has = [b.ws for b in targets if f in b.floors]
         return (not has), f"ชั้น {f}: {'มีใน ' + str(has) if has else 'ไม่มีในอาคารที่ถาม'}"
@@ -264,7 +264,7 @@ def prove_unanswerable(q, it, B, ALLB):
 
 # main
 
-PAIR_MIN_SIMILARITY = 0.55  # ถ้อยคำของข้อคู่ต้องใกล้กัน ต่างกันแค่สิ่งที่ถาม
+PAIR_MIN_SIMILARITY = 0.55  # paired questions must be worded alike, differing only in what is asked
 
 
 def check_pairs(qs, issue, checks):
@@ -277,7 +277,7 @@ def check_pairs(qs, issue, checks):
             if (q["no_answer_source"] is None) != (not una) or (una and q["no_answer_source"] not in want):
                 issue(q, "pair_source", f"no_answer_source = {q['no_answer_source']} แต่เหตุผลให้ {want or 'ไม่มี item ที่ไม่มีคำตอบ'}")
         base_id = q.get("contrast_base")
-        if base_id:  # ข้อปฏิเสธที่ไม่มีคู่ (ชุดซ้อนสัดส่วนสูง): สร้างจากข้อที่แนบท้าย ต้องใช้ template และถ้อยคำเดิม
+        if base_id:  # unpaired reject (high-share nested set): built from an attached question, must use its template and wording
             checks["contrast_base_checked"] += 1
             b = by_id.get(base_id)
             if b is None or not q["must_reject"] or q.get("pair_of"):
@@ -361,7 +361,7 @@ def check_mixed_pairs(qs, issue, checks):
             issue(q, "mixed_items", "params.attached ต้องมี 1 ค่า")
 
 
-# ไม่ใช่ความผิดแน่นอน, ให้คนดู (เช่น คำถามคนละชั้นที่บังเอิญได้คำตอบเหมือนกัน)
+# not certainly wrong, for a person to check (e.g. questions on different floors that happen to have the same answer)
 REVIEW_ONLY = {"near_duplicate"}
 
 
@@ -379,7 +379,7 @@ def main():
     for q in qs:
         B = ALLB[q["workspace_ids"][0]] if len(q["workspace_ids"]) == 1 else None
         items = q["items"]
-        # รูปแบบ
+        # format
         checks["format"] += 1
         if not items or len(items) > 5 or len({i["id"] for i in items}) != len(items):
             issue(q, "format", f"{len(items)} items / id ซ้ำ")
@@ -395,10 +395,10 @@ def main():
         ent = q.get("entity") or q["params"].get("id") or q["params"].get("name")
         if ent and ent not in q["question"]:
             issue(q, "format", f"คำถามไม่ได้อ้างถึง {ent}")
-        # เฉลย
+        # expected answer
         checks["answer_recompute"] += 1
         try:
-            # ข้อปฏิเสธในคู่ใช้ template ของข้อที่ตอบได้ แต่ไม่มีค่าเฉลยให้คำนวณ
+            # a paired reject question uses the answerable template but has no answer to compute
             exp = [] if q["must_reject"] and "contrast" in q["params"] else recompute(q, B, ALLB)
         except Exception as e:  # noqa: BLE001
             issue(q, "answer_recompute", f"คำนวณซ้ำไม่ได้: {type(e).__name__}: {e}")
@@ -410,13 +410,13 @@ def main():
                 ok = len(vals) == len(exp) and all(same(a, b) for a, b in zip(vals, exp))
             if not ok:
                 issue(q, "answer_recompute", f"เฉลย {vals} | คำนวณใหม่ได้ {exp}")
-        # item ที่ต้องปฏิเสธ
+        # items that must be refused
         for it in items:
             if it["kind"] == "unanswerable":
                 checks["unanswerable_proof"] += 1
                 try:
                     ok, ev = prove_unanswerable(q, it, B if B else next(iter(ALLB.values())), ALLB)
-                except Exception as e:  # noqa: BLE001  ข้อมูลผิดรูปแบบต้องถูกรายงาน ไม่ใช่ทำให้ตัวตรวจล้ม
+                except Exception as e:  # noqa: BLE001  malformed data must be reported, not crash the checker
                     ok, ev = False, f"พิสูจน์ไม่ได้: {type(e).__name__}: {e}"
                 if not ok:
                     issue(q, "unanswerable_proof", f"{it['id']} ({it['reason']}): {ev}")
@@ -424,13 +424,13 @@ def main():
     check_pairs(qs, issue, checks)
     check_mixed_pairs(qs, issue, checks)
 
-    # ซ้ำ
+    # duplicates
     norm = lambda t: re.sub(r"[^a-z0-9]+", " ", t.lower()).strip()  # noqa: E731
     by_text = Counter(norm(q["question"]) for q in qs)
     for q in qs:
         if by_text[norm(q["question"])] > 1:
             issue(q, "duplicate", "ข้อความคำถามซ้ำ")
-    # ข้อ attached ของคู่แบบผสมมีค่าที่สุ่มเหมือนข้อ clean โดยตั้งใจ (check_mixed_pairs ตรวจแล้ว) จึงไม่นับในการตรวจซ้ำนี้
+    # attached questions of mixed pairs share the clean question's sampled values on purpose (checked by check_mixed_pairs), so skip them here
     keys = Counter((q["provenance"]["template"], tuple(q["workspace_ids"]),
                     json.dumps({k: (sorted(v) if k in ("floors", "attrs", "buildings", "ids") else v) for k, v in q["params"].items() if k != "attached"}, sort_keys=True, ensure_ascii=False))
                    for q in qs if q.get("mixed_role") != "attached")

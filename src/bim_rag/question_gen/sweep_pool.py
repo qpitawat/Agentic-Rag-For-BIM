@@ -98,7 +98,7 @@ def run(args, helpers):
                     if not cands:
                         stats["contrast_failed_draws"] += 1
                         continue
-                    con, ckey = min(cands, key=lambda c: reasons[reason_of(c[0])])  # เหตุผลที่ใช้น้อยสุดก่อน (เสมอกัน = ลำดับสุ่ม)
+                    con, ckey = min(cands, key=lambda c: reasons[reason_of(c[0])])  # least-used reason first (ties = random order)
                     a = add(name, t, qq, key, base_text, akey)
                     b = add(name, t, con, ckey, norm_text(con["question"]), None)
                     reasons[reason_of(b)] += 1
@@ -128,7 +128,7 @@ def run(args, helpers):
                             "extra_answerable_needed": n_ans - n_rej, "extra_answerable_made": len(extras)}
             print(f"[WARN] {t}: ทำคู่ได้ {len(pairs)}/{n_rej}, ข้อตอบได้เพิ่ม {len(extras)}/{n_ans - n_rej} ไม่เติมข้ามประเภท",
                   file=sys.stderr)
-        # เรียงคู่แบบวนตามเหตุผล: เหตุผลที่มีมากก่อน แล้วไล่ตามลำดับที่สร้าง
+        # round-robin pairs by reason: most common reason first, then in creation order
         by_reason = defaultdict(list)
         for p in pairs:
             by_reason[reason_of(p[1])].append(p)

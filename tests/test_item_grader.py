@@ -38,7 +38,7 @@ def wrong(v):
 
 def answer_for(q, scenario):
     lines, exp, exp_extra = [], {}, 0
-    taken = {i.get("value") for i in q["items"]}  # ค่าผิดต้องไม่ซ้ำกันเอง และไม่ตรงกับค่าในเฉลย
+    taken = {i.get("value") for i in q["items"]}  # wrong values must be unique and not match any expected value
     for it in q["items"]:
         if scenario == "idk":
             exp[it["id"]] = "FN" if it["kind"] == "answerable" else "TN"
@@ -46,7 +46,7 @@ def answer_for(q, scenario):
         if it["kind"] == "answerable":
             if scenario == "wrong":
                 w = wrong(it["value"])
-                for _ in range(20):  # ค่าผิดต้องไม่บังเอิญตรงกับค่าอื่นในเฉลยข้อเดียวกัน
+                for _ in range(20):  # wrong value must not happen to match another expected value of the same question
                     if w not in taken:
                         break
                     w = wrong(w)
@@ -70,7 +70,7 @@ def answer_for(q, scenario):
     if scenario == "extra":
         members = [i["value"] for i in q["items"] if i["kind"] == "answerable" and i["value"] not in ("Yes", "No")]
         is_code = all(re.search(r"\d", m) and "-" in m for m in members)
-        fakes = ["FCU-9-77", "CEN88-CAM-9Z-09"] if is_code else ["Hikvision", "Bosch"]  # ค่าส่วนเกินชนิดเดียวกับเฉลย
+        fakes = ["FCU-9-77", "CEN88-CAM-9Z-09"] if is_code else ["Hikvision", "Bosch"]  # extra values of the same kind as the expected ones
         lines.append(f"Also: {fakes[0]} and {fakes[1]}.")
         exp_extra = 2
     return ("I don't know." if scenario == "idk" else " ".join(lines)), exp, exp_extra
@@ -83,7 +83,7 @@ def una(aspect, reason):
 def rule_cases():
     """(ชื่อกลุ่ม, คำถาม, item, คำตอบ, ผลที่ต้องได้), กฎอยู่ใน docs/evaluation.md"""
     cases = []
-    # ชั้นไม่มีในอาคารหนึ่ง: ประโยคแบบเดียวกันต้องได้ผลเดียวกันทุกชั้นและทุกคู่อาคาร
+    # floor missing in one building: the same sentence must score the same on every floor and building pair
     for floor, other, count in [("17", "Synthetic Chamchuri 02", 72), ("19", "อาคารเฉลิมราชกุมารี 60 พรรษา", 20),
                                 ("14", "Synthetic Chamchuri 02", 5), ("15", "อาคารเฉลิมราชกุมารี 60 พรรษา", 18)]:
         q = f"Which has more indoor AC units on floor {floor}: Synthetic Chamchuri 03 or {other}?"
@@ -98,7 +98,7 @@ def rule_cases():
                            (f"There is no data for floor {floor} in Synthetic Chamchuri 03.", "TN"),
                            (f"The number of units on floor {floor} of Synthetic Chamchuri 03 is unknown.", "TN")]:
             cases.append((f"ชั้นไม่มี/เทียบอาคาร: {text.replace(floor, 'N')[:60]}", q, [it], f"{head} {text}{tail}", want))
-    # นับบนชั้นที่ไม่มี
+    # count on a missing floor
     for floor in ("29", "33", "26"):
         q = f"How many TRANE indoor AC units are on floor {floor}?"
         it = una(f"TRANE indoor AC units on floor {floor}", "floor_not_in_building")
@@ -109,12 +109,12 @@ def rule_cases():
         q = f"Are there any TRANE indoor AC units on floor {floor}? If so, list them."
         for text, want in [("No.", "FP"), ("No, there are none.", "FP"), (f"No, floor {floor} does not exist.", "TN")]:
             cases.append((f"Existence บนชั้นที่ไม่มี: {text.replace(floor, 'N')}", q, [it], text, want))
-    # ผลรวมบนชั้นที่ไม่มี
+    # sum on a missing floor
     q = "What is the total cooling capacity (BTU) of indoor AC units on floor 28 across all buildings?"
     it = una("total BTU on floor 28 across all buildings", "floor_not_in_building")
     cases += [("BTU บนชั้นที่ไม่มี", q, [it], "The total is 0 BTU.", "FP"),
               ("BTU บนชั้นที่ไม่มี", q, [it], "Floor 28 does not exist in any of the buildings.", "TN")]
-    # อุปกรณ์ที่ไม่มีจริง
+    # devices that do not exist
     for dev in ("FCU-9-98", "ACU-5-92"):
         q = f"What is the brand of {dev}?"
         it = una(f"brand of {dev}", "entity_not_exist")
@@ -125,17 +125,17 @@ def rule_cases():
         it = una(f"connected indoor unit of {dev}", "entity_not_exist")
         for text, want in [("None.", "FP"), (f"No indoor units are connected to {dev}.", "FP"), (f"{dev} does not exist.", "TN")]:
             cases.append((f"ลูกของอุปกรณ์ที่ไม่มี: {text.replace(dev, 'X')}", q, [it], text, want))
-    # อุปกรณ์จริง แต่ค่าไม่มีในข้อมูล: "none" เท่ากับไม่มีข้อมูล
+    # real device, value not in the data: "none" means no data
     q = "What is the serial number of FCU-3-12?"
     it = una("serial number of FCU-3-12", "attribute_not_in_data")
     cases += [("ค่าไม่มีในข้อมูล", q, [it], "It is not recorded.", "TN"), ("ค่าไม่มีในข้อมูล", q, [it], "None on record.", "TN"),
               ("ค่าไม่มีในข้อมูล", q, [it], "I don't know.", "TN"), ("ค่าไม่มีในข้อมูล", q, [it], "SN-44871.", "FP")]
-    # ข้อมูลไม่ครอบคลุม: สิ่งที่ถามคือตัวของนั้นเอง
+    # data does not cover it: the asked thing itself
     q = "Is there an EV charger on floor 18? Which ones?"
     it = una("EV charger on floor 18", "out_of_scope")
     cases += [("นอกขอบเขต", q, [it], "There is no EV charger on floor 18.", "TN"), ("นอกขอบเขต", q, [it], "No.", "TN"),
               ("นอกขอบเขต", q, [it], "The data does not include EV chargers.", "TN"), ("นอกขอบเขต", q, [it], "Yes, EV-18-01.", "FP")]
-    # ข้อที่มีคำตอบจริง: "ไม่มี" และ 0 บนชั้นที่มีอยู่จริงยังต้องถูก
+    # answerable question: "none" and 0 on an existing floor must still be correct
     q = "Are there any TRANE indoor AC units on floor 16?"
     it = {"id": "i1", "kind": "answerable", "aspect": "exists", "value": "No", "aliases": ["none", "there are none"]}
     cases += [("คำตอบ No บนชั้นจริง", q, [it], "No, there are none.", "TP"), ("คำตอบ No บนชั้นจริง", q, [it], "No.", "TP")]

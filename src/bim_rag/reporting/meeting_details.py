@@ -29,7 +29,7 @@ def short(s, n=220):
     return s if len(s) <= n else s[:n].rstrip() + " …"
 
 
-def fc(t):  # ถูกสมบูรณ์ = FN 0 และ FP 0 (นิยามเดียวกับ grading.fully_correct_mask)
+def fc(t):  # fully correct = FN 0 and FP 0 (same as grading.fully_correct_mask)
     return t["FP"] == 0 and t["FN"] == 0
 
 
@@ -84,7 +84,7 @@ def main():
           "- RA = สัดส่วนข้อไม่มีคำตอบที่ถูกสมบูรณ์ (FP = 0 และ FN = 0 ระดับข้อ นิยามเดียวกับ `phase45_analysis.py` / report_numbers) "
           "คิดต่อรอบแล้วเฉลี่ย 3 รอบ ± SD ระหว่างรอบ", ""]
 
-    # ส่วน A
+    # part A
     qs = {q["query_id"]: q for q in json.load(open(SRC / "Data/QuestionSets/qset_pool231_s2026/questions.json", encoding="utf-8"))}
     P = load("Results/multi/r2_p4_pool231_*_run*_20261115/trace.jsonl")
     reasons = sorted({una_reason(q) for q in qs.values() if q["must_reject"]})
@@ -131,7 +131,7 @@ def main():
         rows.append([r, q["query_id"], q["type"], q["question"]])
     md += [table(["เหตุผล", "query_id", "ประเภท", "คำถาม"], rows), ""]
 
-    # ส่วน B
+    # part B
     md += ["## ส่วน B: ตัวอย่างที่น่าสนใจ", "",
            "คำตอบตัดเหลือไม่เกิน ~220 ตัวอักษร (ราว 2 บรรทัด) · grader = verdict ต่อ item + TP/TN/FP/FN ของแถว", ""]
 
@@ -249,7 +249,7 @@ def main():
     md += ["สาเหตุ (จาก notes_for_claude.md หัวข้อเฟส 3): กฎใหม่ใน Cypher prompt ให้ RETURN equipment_name เป็นคอลัมน์ระบุตัว "
            "ทำให้รหัสรุ่นที่ถามหายจาก context ไม่ใช่ answer prompt (ทดสอบด้วย `scripts/run_answer_prompt_probe.py`)", ""]
 
-    # ส่วน C
+    # part C
     md += ["## ส่วน C: คำถามผสมแยกตามประเภท", "",
            "**ใช้บรรยายอย่างเดียว:** ประเภทละ 9 คู่ × 3 รอบ ห้ามเทียบระหว่างประเภท (เหตุผลของ item ที่แนบปนกับประเภท ดู report_numbers 5.4)", "",
            "ที่มา `Results/report2/p5/mixed_pairs_rows.csv` · pair accuracy = ทั้ง clean และ attached ถูกทั้งข้อ (`pair_ok`) · "
@@ -261,7 +261,7 @@ def main():
         rows = []
         for s in STRATS:
             g = pr[pr.strategy == s]
-            pp = g.groupby(["type", "clean_id"])[col].mean().reset_index()  # เฉลี่ยรอบในคู่ก่อน แล้วเฉลี่ยคู่ (เหมือน t_mixed.csv)
+            pp = g.groupby(["type", "clean_id"])[col].mean().reset_index()  # average runs within a pair first, then average pairs (as in t_mixed.csv)
             rows.append([LABEL[s]] + [f"{100 * pp[pp.type == ty][col].mean():.1f}" if (pp.type == ty).any() else NA for ty in TYPES]
                         + [f"{100 * pp[col].mean():.1f}"])
         md += [f"### {title}", "", table(["วิธี"] + TYPES + ["รวม"], rows), ""]

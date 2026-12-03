@@ -16,7 +16,7 @@ CREATE = f"CREATE CONSTRAINT {NAME} IF NOT EXISTS FOR (a:Asset) REQUIRE (a.globa
 DROP = f"DROP CONSTRAINT {NAME} IF EXISTS"
 OLD_INDEX = "asset_gid_ws"
 DROP_OLD_INDEX = f"DROP INDEX {OLD_INDEX}"
-# ย้อนกลับทั้งหมด = DROP constraint แล้วสร้าง index เดิมคืน
+# full revert = drop the constraint and recreate the old index
 REVERT = [DROP, f"CREATE INDEX {OLD_INDEX} IF NOT EXISTS FOR (a:Asset) ON (a.global_id, a.workspace_id)"]
 
 
@@ -42,8 +42,8 @@ def main():
     if "--check" in sys.argv:
         print(json.dumps(rec["before"], ensure_ascii=False, indent=1))
         return
-    # 24 พ.ย. รอบแรกล้มเพราะ index asset_gid_ws ซ้ำ property ชุดเดียวกัน จึง DROP index ก่อน
-    # constraint มี index ของตัวเองบน (global_id, workspace_id) ใช้แทนได้
+    # 24 Nov: the first run failed because index asset_gid_ws covers the same properties, so drop it first
+    # the constraint has its own index on (global_id, workspace_id), which replaces it
     rec["steps"] = []
     has_old = any(i["name"] == OLD_INDEX for i in rec["before"]["indexes"])
     steps = ([DROP_OLD_INDEX] if has_old and "--drop-old-index" in sys.argv else []) + [CREATE]
@@ -65,7 +65,7 @@ def main():
     rec["constraint_present"] = any(c["name"] == NAME for c in a["constraints"])
     rec["v1_still_48240"] = a["nodes"].get("chamchuri_01_v1") == 48240
     LOG.parent.mkdir(parents=True, exist_ok=True)
-    if LOG.exists():  # เก็บผลรอบก่อน (รอบที่ล้ม) ไว้ในไฟล์เดียวกัน
+    if LOG.exists():  # keep the previous (failed) run in the same file
         prev = json.loads(LOG.read_text(encoding="utf-8"))
         rec["previous_attempts"] = prev.pop("previous_attempts", []) + [prev]
     LOG.write_text(json.dumps(rec, ensure_ascii=False, indent=1, default=str), encoding="utf-8")

@@ -20,7 +20,7 @@ from bim_rag.evaluation.grading import check_answer, check_answer_llm, check_ite
 from bim_rag.config import RESULTS_REL
 
 GROUND_TRUTH_FILE = "Data/Chamchuri/ground_truth.json"
-# vector store ต่ออาคาร (ชุดคำถามที่สร้างอัตโนมัติระบุ workspace ต่อข้อ), อาคารที่ไม่มี vector store ใช้ได้กับ graph agent เท่านั้น
+# vector store per building (generated question sets give the workspace per question); buildings without one work with the graph agent only
 VECTOR_PATHS = {"chamchuri_01": "Data/Chamchuri/vector_store"}
 AGENT_NODES = {"vector": vector_agent_node, "graph": graph_agent_node, "hybrid": hybrid_agent_node}
 # cross-building questions: use the multi-building evaluator
@@ -97,7 +97,7 @@ def run_agent_pass(agent_name: str, workspace_id: str, vector_path: str, cases: 
     for idx, tc in enumerate(cases, start=1):
         query_id = tc.get("query_id", f"Q-{idx}")
         category = tc.get("category") or tc.get("type", "Unknown")
-        items = tc.get("items")  # ชุดคำถามแบบ item (question_gen), ถ้าไม่มี = ชุดเดิมแบบ expected_claims
+        items = tc.get("items")  # item-based question set (question_gen); if missing, the old expected_claims format
         ws, vpath, node = workspace_id, vector_path, node_fn
         cross = bool(tc.get("workspace_ids")) and len(tc["workspace_ids"]) > 1
         if cross:
@@ -121,9 +121,9 @@ def run_agent_pass(agent_name: str, workspace_id: str, vector_path: str, cases: 
 
         state = {"query": query, "workspace_id": ws, "vector_path": vpath, "log": [],
                  "workspace_ids": tc.get("workspace_ids") or [ws]}
-        if top_k is not None:  # ไม่ระบุ = ไม่ใส่ใน state = ค่าเริ่มต้นของ agent (พฤติกรรมเดิม)
+        if top_k is not None:  # not given = not in state = the agent's default (old behaviour)
             state["top_k"] = top_k
-        # k ที่ใช้จริง: ส่งเอง > ค่าเริ่มต้นของ agent, None = agent ไม่ค้น vector หรือ agent ที่สคริปต์อื่นลงทะเบียนกำหนด k เอง
+        # k actually used: passed in > agent default; None = agent does not search vectors, or an agent registered by another script sets its own k
         k_used = top_k if top_k is not None else {"vector": _vector_mod.DEFAULT_TOP_K, "hybrid": _hybrid_mod.DEFAULT_TOP_K}.get(agent_name)
 
         with mlflow.start_run(run_name=f"{query_id}_{agent_name}_run{run_idx}"):
@@ -143,7 +143,7 @@ def run_agent_pass(agent_name: str, workspace_id: str, vector_path: str, cases: 
 
             s_tp, s_tn, s_fp, s_fn = check_answer(must_reject, expected_claims, final_answer)
             item_extra = {}
-            if items:  # 1 item = 1 ผล (docs/question_set_design.md)
+            if items:  # 1 item = 1 result (docs/question_set_design.md)
                 ir = check_items_llm(query, items, final_answer, tc.get("list_answer", False))
                 l_tp, l_tn, l_fp, l_fn = ir["TP"], ir["TN"], ir["FP"], ir["FN"]
                 grade = {"declined": None, "note": ir["grade"]["note"],

@@ -31,7 +31,7 @@ def has_floor(ws: str, f: str, floors_cache: dict) -> bool:
 def expected_from_rows(q: dict, per: dict) -> list | None:
     """คำนวณเฉลยจากตาราง per-building, None = ข้อนี้ไม่มีค่าให้เทียบ (ต้องปฏิเสธทั้งข้อ)"""
     t, p = q["provenance"]["template"], q["params"]
-    if q["must_reject"]:  # ข้อปฏิเสธในคู่ใช้ template ของข้อที่ตอบได้ แต่ไม่มีเฉลยให้คำนวณ
+    if q["must_reject"]:  # a paired reject question uses the answerable template but has no answer to compute
         return None
     name = lambda w: BUILDINGS[w]["name"]  # noqa: E731
     have = {w: v for w, v in per.items() if v["floor_exists"]}
@@ -67,7 +67,7 @@ def main():
     qs = json.loads(path.read_text(encoding="utf-8"))
     wss = sorted({w for q in qs for w in q["workspace_ids"]})
     ac = {w: load_ac_rows(w) for w in wss}
-    # ชั้นของอาคาร: จาก load_excel เดิม เพื่อใช้นิยามเดียวกับตอนสร้างเฉลย
+    # building floors from the same load_excel, so the definition matches the answer key
     from .common import load_excel
     floors = {w: load_excel(w)["floors"] for w in wss}
     per_rows, source_rows, checks = [], [], []

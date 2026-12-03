@@ -177,14 +177,13 @@ def vector_agent_node(state: dict) -> dict:
         log.append(f"Vector Agent — query: '{query}' | hits: 0 | k: {top_k}")
         timing["total_s"] = time.monotonic() - start_total
         return {
-            "final_answer": "I don't know.",  # คืนค่าเป็น TN หรือ FN
+            "final_answer": "I don't know.",  # scored as TN or FN
             "vector_result": "", "graph_result": "", "cypher_query": "",
             "usage": usage, "timing": timing,
             "total_tokens": usage["embedding"]["prompt_tokens"],
             "log": log,
         }
 
-    # รวบรวม Context ที่หาเจอ
     context_list = [f"Content: {d.page_content}" for d in docs]
     context_text = "\n".join(context_list)
 

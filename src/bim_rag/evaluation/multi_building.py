@@ -100,7 +100,7 @@ def summarize_group(g: pd.DataFrame) -> dict:
         "TP": total_tp, "TN": total_tn, "FP": total_fp, "FN": total_fn,
         "FP (Negative rows)": fp_negative, "FP (Positive rows)": fp_positive,
         "Precision": precision, "Recall": recall, "F1": f1, "Accuracy": accuracy,
-        # สูตรเดิม เก็บไว้เทียบกับผลเก่าเท่านั้น ตัวเลขนี้ปน TN ของ item ที่แนบท้ายคำถามปกติ, ใช้ Refusal Accuracy แทน
+        # old formula, kept only to compare with old results; it mixes in TN of items attached to normal questions, use Refusal Accuracy
         "Specificity legacy (TN/(TN+all FP))": specificity_all_fp,
         "Specificity legacy (TN/(TN+FP on must-reject rows))": specificity_neg_only,
         **answer_metrics(g),
@@ -208,7 +208,7 @@ def manifest(args, questions_path: Path) -> dict:
     data = {}
     for ws, b in BUILDINGS.items():
         data[ws] = {"name": b["name"], "excel_sha256": sha256(b["excel"]), "json_sha256": sha256(b["json"]),
-                    "vector_store": cm["workspaces"].get(ws)}  # ช่วง id ใน store รวม + store ต้นทาง + sha ต้นทาง
+                    "vector_store": cm["workspaces"].get(ws)}  # id range in the campus store + source store + source sha
     return {
         "campus_vector_store": {"path": str(campus.CAMPUS_VECTOR_PATH), "index_sha256": cm.get("index_sha256"),
                                 "ntotal": cm.get("ntotal"), "created_at": cm.get("created_at")},
@@ -231,7 +231,7 @@ def effective_top_k(strategy: str, route: dict | None, top_k: int | None) -> int
         return None
     if strategy == "hybrid" or (strategy in ("route_llm", "route_keyword") and chosen == "hybrid"):
         return top_k if top_k is not None else _hybrid_mod.DEFAULT_TOP_K
-    return top_k if top_k is not None else _vector_mod.DEFAULT_TOP_K  # vector, route_* -> vector, fallback (vector รันก่อนเสมอ)
+    return top_k if top_k is not None else _vector_mod.DEFAULT_TOP_K  # vector, route_* -> vector, fallback (vector always runs first)
 
 
 _UNWIND_LITERAL = re.compile(r"UNWIND\s*\[([^\]]*)\]\s*AS\s+ws\b", re.I)
@@ -260,12 +260,12 @@ def run_one(strategy: str, tc: dict, top_k: int | None = None, search_ws: list |
     query, items = tc["question"], tc["items"]
     searched = list(search_ws) if search_ws else list(tc["workspace_ids"])
     state = {"query": query, "workspace_ids": searched, "log": []}
-    if top_k is not None:  # ไม่ระบุ = ไม่ใส่ใน state = ค่าเริ่มต้นของแต่ละ agent (พฤติกรรมเดิม)
+    if top_k is not None:  # not given = not in state = each agent's default (old behaviour)
         state["top_k"] = top_k
     t0 = time.monotonic()
     try:
         result = NODES[strategy](state)
-    except Exception as e:  # noqa: BLE001  ข้อเดียวล้มต้องไม่ทำให้ทั้งรอบล้ม แต่ต้องเห็นใน trace
+    except Exception as e:  # noqa: BLE001  one failing question must not stop the run, but must show in the trace
         result = {"final_answer": f"Error: {e}", "log": [str(e)]}
     latency = time.monotonic() - t0
     answer = result.get("final_answer", "")
@@ -381,7 +381,7 @@ def main():
                         continue
                     try:
                         t = run_one(s, tc, args.top_k, sw)
-                    except RuntimeError as e:  # grader ล้ม: ไม่นับคะแนน ไม่ลงใน trace รอบหน้ารันข้อนี้ใหม่ แต่ต้องเห็นชัด
+                    except RuntimeError as e:  # grader failed: not scored, not written to the trace, rerun next time, but make it visible
                         print(f"[{s}][{n}/{len(cases)}] {tc['query_id']} GRADER FAILED: {str(e)[:200]}", flush=True)
                         with open(out / "ungraded.jsonl", "a", encoding="utf-8", newline="") as bad:
                             bad.write(json.dumps({"strategy": s, "query_id": tc["query_id"], "error": str(e)[:1000]}, ensure_ascii=False) + "\n")

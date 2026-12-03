@@ -7,7 +7,7 @@ BUILDINGS = {
     "chamchuri_02": {"name": "Synthetic Chamchuri 02"},
     "chamchuri_03": {"name": "Synthetic Chamchuri 03"},
 }
-# campus vector store (every chunk has workspace_id), built 24 พ.ย. 2026
+# campus vector store (every chunk has workspace_id), built 24 Nov 2026
 # per-building stores are still there, unchanged
 CAMPUS_VECTOR_PATH = SRC / "Data/Campus/vector_store"
 

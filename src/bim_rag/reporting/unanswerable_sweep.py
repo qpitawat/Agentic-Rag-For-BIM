@@ -35,7 +35,7 @@ def tokens(t):
     prompt = sum(s.get("prompt_tokens", 0) for s in st)
     out = sum(s.get("candidates_tokens", 0) + s.get("thoughts_tokens", 0) for s in st)
     return {"tokens_uncached_in": max(prompt - cached, 0), "tokens_cached_in": cached, "tokens_out": out,
-            # route_llm: token ของตัว router ถูกรวมไว้ใน stage answer (multi_building/routing.py) แยกรายข้อไม่ได้
+            # route_llm: router tokens are included in the answer stage (multi_building/routing.py), cannot split per question
             "tokens_routing": "" if t["strategy"] == "route_llm" else 0,
             "tokens_embedding": (u.get("embedding") or {}).get("prompt_tokens", 0),
             "tokens_total": t.get("total_tokens", 0)}
@@ -171,7 +171,7 @@ def main():
     m_all = per_q_mean(df).sort_values(["strategy", "must_reject", "query_id"]).reset_index(drop=True)
     rng = np.random.default_rng(SEED)
 
-    # t_sweep (subset จริง)
+    # t_sweep (real subsets)
     sweep, flat, boots = [], [], {}
     for sub, ratio in list(SUBSETS.items()) + [("pool", None)]:
         ids = subsets[sub] if sub != "pool" else set(df.query_id)
@@ -202,7 +202,7 @@ def main():
     t_sweep["latency_note"] = "measured under load (6–7 parallel processes); unloaded latency in t_latency42.csv"
     t_sweep["stress_test"] = t_sweep.ratio.eq(0.75)
 
-    # เส้นต่อเนื่องจากคลังทั้งหมด: FC(r) = r·RA + (1−r)·FC_ans
+    # continuous line from the whole pool: FC(r) = r*RA + (1-r)*FC_ans
     pool = pd.DataFrame([f for f in flat if f["subset"] == "pool"]).set_index("strategy")
     rs = np.round(np.arange(0, 0.7501, 0.01), 2)
     curve = []
@@ -214,7 +214,7 @@ def main():
             curve.append({"strategy": s, "r": r, "fully_correct_pct_model": 100 * v, "ci_low": lo, "ci_high": hi})
     t_curve = pd.DataFrame(curve)
 
-    # จุดตัด
+    # crossover points
     cross = []
     for i, a in enumerate(STRATS):
         for b in STRATS[i + 1:]:
@@ -238,7 +238,7 @@ def main():
     t_cross = pd.DataFrame(cross, columns=["strategy_a", "strategy_b", "r_cross", "r_cross_ci_low", "r_cross_ci_high",
                                            "p_cross_in_range", "description"])
 
-    # paired bootstrap: ผลต่าง FC ระหว่างวิธี ต่อชุดย่อย และที่ r=0.33 (โมเดลจากคลัง)
+    # paired bootstrap: FC difference between methods, per subset and at r=0.33 (pool model)
     pdiff = []
     for sub, ratio in list(SUBSETS.items()) + [("model_r0.33", 0.33)]:
         for i, a in enumerate(STRATS):
@@ -257,13 +257,13 @@ def main():
                               "ci_low": lo, "ci_high": hi, "ci_excludes_0": bool(lo > 0 or hi < 0)})
     t_pdiff = pd.DataFrame(pdiff)
 
-    # ตรวจ RA/F1 คงที่: ค่าของคลังอยู่ใน CI ของทุกชุดย่อยไหม
+    # check RA/F1 are stable: is the pool value inside every subset's CI
     t_flat = pd.DataFrame(flat)[["strategy", "subset", "n", "n_reject", "ra", "ra_sd", "ra_ci_low", "ra_ci_high",
                                  "f1_answerable", "f1_answerable_sd", "f1_ci_low", "f1_ci_high"]]
     t_flat["pool_ra_in_ci"] = [(r.ra_ci_low <= pool.loc[r.strategy, "ra"] <= r.ra_ci_high) for r in t_flat.itertuples()]
     t_flat["pool_f1_in_ci"] = [(r.f1_ci_low <= pool.loc[r.strategy, "f1_answerable"] <= r.f1_ci_high) for r in t_flat.itertuples()]
 
-    # pair accuracy 105 คู่ในคลัง
+    # pair accuracy, 105 pairs in the pool
     pa = []
     for s in STRATS:
         d = df[df.strategy == s]
@@ -272,7 +272,7 @@ def main():
             ok = dict(zip(g.query_id, g.fully_correct))
             pairs = [(q, p) for q, p, mr in zip(g.query_id, g.pair_of, g.must_reject) if mr and p in ok]
             per_run.append(np.mean([ok[q] and ok[p] for q, p in pairs]))
-        # CI: สุ่มคู่ ใช้ค่าเฉลี่ยข้ามรอบของ "ทั้งคู่ถูก" ต่อคู่
+        # CI: resample pairs, use the across-run mean of "both correct" per pair
         both = d.assign(pk=d.apply(lambda x: x.query_id if x.must_reject else x.pair_of, axis=1))
         both = both[both.pk.isin(set(d[d.must_reject].query_id))]
         per_pair = both.groupby(["pk", "run_idx"]).fully_correct.min().groupby("pk").mean().to_numpy()
@@ -283,7 +283,7 @@ def main():
                    "ci_low": lo, "ci_high": hi, "n_runs": len(per_run)})
     t_pair = pd.DataFrame(pa)
 
-    # latency42 (ไม่มีโหลด)
+    # latency42 (no load)
     t_lat = pd.DataFrame()
     if extra:
         ex = pd.DataFrame([r for r in extra if r["phase"] == "p4_latency42"])
@@ -299,7 +299,7 @@ def main():
             t_sweep = t_sweep.merge(t_lat[["strategy", "latency_mean_s"]].rename(columns={"latency_mean_s": "latency_s_unloaded_latency42"}),
                                     on="strategy", how="left")
 
-    # เขียนไฟล์
+    # write files
     t_sweep.rename(columns={"latency_s": "latency_s_under_load", "latency_s_sd": "latency_s_under_load_sd"}).to_csv(OUT / "t_sweep.csv", index=False)
     t_curve.to_csv(OUT / "t_sweep_curve.csv", index=False)
     t_cross.to_csv(OUT / "t_crossover.csv", index=False)
@@ -371,7 +371,7 @@ def figures(t_sweep, t_curve, t_cross, t_flat):
         p = t_sweep[t_sweep.strategy == s]
         ax.errorbar(p.ratio, p.fully_correct_pct, yerr=[p.fully_correct_pct - p.ci_low, p.ci_high - p.fully_correct_pct],
                     fmt=MARKERS[s], color=COLORS[s], ms=7, mec="white", mew=1.2, elinewidth=1.2, capsize=3, label=LABEL[s])
-    # ป้ายท้ายเส้น: ดันให้ห่างกันอย่างน้อย 1.6 จุด % กันซ้อน
+    # end-of-line labels: push them at least 1.6 points apart to avoid overlap
     ends = sorted(((t_curve[t_curve.strategy == s].iloc[-1].fully_correct_pct_model, s) for s in STRATS), reverse=True)
     placed = []
     for y, s in ends:
