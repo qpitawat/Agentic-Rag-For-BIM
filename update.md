@@ -4,6 +4,34 @@
 
 ---
 
+## 2026-12-03 — แปล comment เป็นภาษาอังกฤษ (commit `cd9faf6` บน `refactor/cleanup`)
+
+- comment `#` ภาษาไทย 275 จุดใน 51 ไฟล์ แปลเป็นอังกฤษสั้น ๆ ลบที่แค่ซ้ำกับโค้ด (เช่น `# โหลด Excel`, comment ซ้ำชื่อคอลัมน์ใน `ontology.py`)
+- ไม่แตะ string, prompt, ข้อความ print/log, docstring ของ function/class (ตรวจ AST แล้วเหมือนเดิมทุกไฟล์)
+- `synthetic/make_synthetic_building.py` ไม่ได้แก้ เพราะ `audit_synthetic.py` ตรวจ sha256 ของไฟล์นี้กับ generation log
+
+---
+
+## 2026-12-04 — commit Demo
+
+- commit `Demo/` พร้อม README (วิธีรัน demo) และ `.env.example` (ตัวแปร `DEMO_*`) test backend 35/35 ก่อน commit
+- ตั้ง `DEMO_LLM_MODEL=gemini-3.5-flash-lite` และ embed Duplex แล้ว ลองถามจริงทุกโหมด: Graph/Hybrid ตอบถูกเกือบทุกข้อ Vector พลาดข้อนับรวม ตรงกับผลในรายงาน คำตอบไม่ตายตัว (ถามซ้ำได้ต่างกัน) จึงควรใช้ Replay ตอนนำเสนอ
+- คำถามตัวอย่างเปลี่ยนเป็น 7 ข้อ เน้นของที่มองเห็นง่าย (ประตู หน้าต่าง เฟอร์นิเจอร์) แทนผนัง เปิดหน้ามาไม่มีคำถามอัตโนมัติ และไม่เก็บประวัติแชทข้ามการเปิดหน้า
+- ทดสอบส่วนตัว (ไม่อยู่ใน repo, `demo_data/local/`): โหลด graph `chamchuri_01/02/03` และลองอาคารจามจุรีกับ campus 3 อาคาร Graph/Hybrid ถูกทุกข้อที่ตอบได้ แต่ข้อชั้น 19 ที่อาคาร 03 ไม่มี ทุกโหมดตอบแทนที่จะปฏิเสธ
+
+---
+
+## 2026-12-03 — Demo สำหรับสอบ (`Demo/`)
+
+- backend FastAPI บาง ๆ เรียก agent ของงานวิจัยตรง ๆ (prompt, Cypher, k, repair loop เหมือนในรายงาน) ตั้งแค่ชื่อ model จาก `DEMO_LLM_MODEL`
+- อัปโหลด IFC → แยก element → สร้าง graph ใน workspace `demo_*` → แสดงจำนวน embedding call ให้กดยืนยันก่อน → embed
+- คำตอบมี evidence เป็น GlobalId ที่ใช้จริง: graph รัน Cypher สุดท้ายซ้ำแบบอ่านอย่างเดียวให้คืน global_id, vector ให้ LLM อ้าง chunk แล้วตัด id ที่ไม่ได้ดึงมาออก
+- หน้าเว็บ: รายการโมเดล, viewer 3 มิติ (That Open 3.6) ไฮไลต์สีน้ำเงิน, chat, โหมด Hybrid/Graph/Vector/LLM router, คำถามตัวอย่างจากข้อมูลจริง, Replay ใช้ได้แม้ backend ล่ม
+- ทดสอบ: backend 35/35 (ไม่แตะ workspace อื่น, evidence มีอยู่จริง, ปฏิเสธแล้วไม่มี evidence), ทดสอบหน้าเว็บด้วย Edge headless
+
+
+---
+
 ## 2026-12-02 — จัดโครงสร้าง repo ใหม่ (branch `refactor/cleanup`, ยังไม่ commit)
 
 ไม่ได้แก้ตรรกะ prompt, Cypher, การให้คะแนน หรือตัวเลขใด ๆ ย้ายไฟล์และเขียน comment ใหม่อย่างเดียว
